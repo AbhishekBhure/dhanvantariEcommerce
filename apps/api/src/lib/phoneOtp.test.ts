@@ -3,9 +3,13 @@ import crypto from "node:crypto";
 import test from "node:test";
 import {
   addressSchema,
+  buyNowOrderSchema,
+  buyNowQuoteSchema,
   createOrderSchema,
   emailOtpRequestSchema,
   emailOtpVerifySchema,
+  guestCheckoutOtpVerifySchema,
+  guestOrderLookupSchema,
   passwordResetOtpSchema,
   registerSchema,
 } from "@dhanvantari/validation";
@@ -35,6 +39,62 @@ test("checkout orders require a delivery address and support COD only", () => {
   };
   assert.equal(createOrderSchema.safeParse(order).success, true);
   assert.equal(createOrderSchema.safeParse({ ...order, paymentMethod: "RAZORPAY" }).success, false);
+});
+
+test("guest Buy Now orders require an address and COD", () => {
+  const productId = "00000000-0000-4000-8000-000000000001";
+  const address = {
+    name: "Test Buyer",
+    phone: "9876543210",
+    line1: "123 Main Street",
+    city: "Bengaluru",
+    state: "Karnataka",
+    pincode: "560001",
+  };
+  assert.equal(buyNowQuoteSchema.safeParse({ productId }).success, true);
+  assert.equal(buyNowQuoteSchema.safeParse({ productId, quantity: 0 }).success, false);
+  assert.equal(
+    buyNowOrderSchema.safeParse({
+      productId,
+      address,
+      verificationId: "00000000-0000-4000-8000-000000000002",
+      paymentMethod: "COD",
+    }).success,
+    true,
+  );
+  assert.equal(buyNowOrderSchema.safeParse({ productId, paymentMethod: "COD" }).success, false);
+  assert.equal(
+    buyNowOrderSchema.safeParse({ productId, address, paymentMethod: "RAZORPAY" }).success,
+    false,
+  );
+});
+
+test("guest OTP verification and order lookup require a valid phone and challenge", () => {
+  const verificationId = "00000000-0000-4000-8000-000000000002";
+  assert.equal(
+    guestCheckoutOtpVerifySchema.safeParse({
+      phone: "9876543210",
+      code: "1234",
+      challengeId: verificationId,
+    }).success,
+    true,
+  );
+  assert.equal(
+    guestOrderLookupSchema.safeParse({
+      orderNumber: "DHV-123-ABC123",
+      phone: "9876543210",
+      verificationId,
+    }).success,
+    true,
+  );
+  assert.equal(
+    guestOrderLookupSchema.safeParse({
+      orderNumber: "DHV-123-ABC123",
+      phone: "123",
+      verificationId,
+    }).success,
+    false,
+  );
 });
 
 test("delivery addresses require a valid phone number", () => {

@@ -9,6 +9,7 @@ import { api, ApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PhoneField } from "@/components/ui/phone-field";
+import GuestPhoneVerification from "./GuestPhoneVerification";
 
 type CartSummary = {
   items: unknown[];
@@ -18,6 +19,25 @@ type CartSummary = {
   total: number;
 };
 type CartResponse = { data: { cart: CartSummary } };
+type BuyNowQuoteResponse = {
+  data: {
+    item: {
+      productId: string;
+      slug: string;
+      name: string;
+      imageUrl: string | null;
+      variantId: string | null;
+      variantName: string | null;
+      quantity: number;
+      price: number;
+      mrp: number;
+    };
+    subtotal: number;
+    discount: number;
+    shippingCharge: number;
+    total: number;
+  };
+};
 type AddressesResponse = { data: { addresses: Address[] } };
 type OrderResponse = {
   data: {
@@ -121,11 +141,18 @@ export default function CheckoutPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isPincodeChecking, setIsPincodeChecking] = useState(false);
   const [isPincodeValid, setIsPincodeValid] = useState(false);
+  const [isPincodeLookupUnavailable, setIsPincodeLookupUnavailable] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [coupon, setCoupon] = useState<CouponResult["data"]["coupon"] | null>(null);
   const [couponError, setCouponError] = useState("");
   const [couponLoading, setCouponLoading] = useState(false);
+  const [isBuyNow, setIsBuyNow] = useState(false);
+  const [buyNowItem, setBuyNowItem] = useState<BuyNowQuoteResponse["data"]["item"] | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
+  const [verifiedPhone, setVerifiedPhone] = useState("");
+  const [verificationId, setVerificationId] = useState("");
+  const [guestAddressReady, setGuestAddressReady] = useState(false);
 
   function setFieldError(field: string, message: string) {
     setFieldErrors((current) => ({ ...current, [field]: message }));
@@ -142,6 +169,43 @@ export default function CheckoutPage() {
   useEffect(() => {
     async function loadCheckout() {
       try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("mode") === "buy-now") {
+          setIsBuyNow(true);
+          const productId = params.get("productId") ?? "";
+          const variantId = params.get("variantId") || null;
+          const quantity = Number(params.get("quantity") ?? "1");
+          if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+            throw new Error("This Buy Now checkout link is invalid. Return to the product and try again.");
+          }
+          const quoteResponse = await api.post<BuyNowQuoteResponse>(
+            "/orders/buy-now/quote",
+            { productId, variantId, quantity },
+          );
+          const quote = quoteResponse.data;
+          setBuyNowItem(quote.item);
+          setCart({
+            items: [quote.item],
+            subtotal: quote.subtotal,
+            discount: quote.discount,
+            shippingCharge: quote.shippingCharge,
+            total: quote.total,
+          });
+          try {
+            const addressResponse = await api.get<AddressesResponse>("/users/addresses");
+            setAddresses(addressResponse.data.addresses);
+            setSelectedAddressId(addressResponse.data.addresses[0]?.id ?? "");
+            if (!addressResponse.data.addresses.length) setShowAddressForm(true);
+          } catch (addressError) {
+            if (!(addressError instanceof ApiError) || addressError.status !== 401) {
+              throw addressError;
+            }
+            setIsGuest(true);
+            setShowAddressForm(false);
+          }
+          return;
+        }
+
         const [addressResponse, cartResponse] = await Promise.all([
           api.get<AddressesResponse>("/users/addresses"),
           api.get<CartResponse>("/cart", { headers: sessionHeaders() }),
@@ -158,6 +222,8 @@ export default function CheckoutPage() {
         setError(
           requestError instanceof ApiError
             ? requestError.message
+            : requestError instanceof Error
+              ? requestError.message
             : "Could not load checkout.",
         );
       } finally {
@@ -172,8 +238,18 @@ export default function CheckoutPage() {
     clearFieldError(field);
     if (field === "pincode") {
       setIsPincodeValid(false);
+      setIsPincodeLookupUnavailable(false);
       setAddressForm((current) => ({ ...current, city: "", state: "" }));
     }
+  }
+
+  function onGuestPhoneVerified(phone: string, id: string) {
+    setVerifiedPhone(phone);
+    setVerificationId(id);
+    setAddressForm((current) => ({ ...current, phone }));
+    setShowAddressForm(true);
+    setGuestAddressReady(false);
+    setError("");
   }
 
   useEffect(() => {
@@ -190,34 +266,31 @@ export default function CheckoutPage() {
     }
     setIsPincodeChecking(true);
     try {
-      const response = await fetch(
-        `https://api.postalpincode.in/pincode/${pincode}`,
+      const response = await api.get<{ data: { city: string; state: string } }>(
+        `/users/pincode/${pincode}`,
       );
-      const results = (await response.json()) as Array<{
-        Status: string;
-        PostOffice?: Array<{
-          District?: string;
-          State?: string;
-          Block?: string;
-        }>;
-      }>;
-      const office = results[0]?.PostOffice?.[0];
-      if (results[0]?.Status !== "Success" || !office) {
-        setIsPincodeValid(false);
-        setFieldError("pincode", "This pincode was not found in India Post records.");
-        return false;
-      }
       setAddressForm((current) => ({
         ...current,
-        city: office.District || office.Block || "",
-        state: office.State || "",
+        city: response.data.city,
+        state: response.data.state,
       }));
       setIsPincodeValid(true);
+      setIsPincodeLookupUnavailable(false);
       clearFieldError("pincode");
       return true;
-    } catch {
+    } catch (error) {
       setIsPincodeValid(false);
-      setFieldError("pincode", "Could not verify this pincode. Please try again.");
+      if (error instanceof ApiError && error.status === 502) {
+        setIsPincodeLookupUnavailable(true);
+        clearFieldError("pincode");
+        return false;
+      }
+      setFieldError(
+        "pincode",
+        error instanceof ApiError
+          ? error.message
+          : "Could not verify this pincode. Please try again.",
+      );
       return false;
     } finally {
       setIsPincodeChecking(false);
@@ -275,7 +348,22 @@ export default function CheckoutPage() {
     setFieldErrors({});
     setIsSubmitting(true);
     try {
-      if (!(await lookupPincode(addressForm.pincode))) return;
+      if (!isPincodeValid && !isPincodeLookupUnavailable) {
+        if (!(await lookupPincode(addressForm.pincode))) return;
+      }
+      if (isPincodeLookupUnavailable && (!addressForm.city.trim() || !addressForm.state.trim())) {
+        setFieldError("pincode", "Enter the city and state manually to continue.");
+        return;
+      }
+      if (isBuyNow && isGuest) {
+        if (!verificationId || addressForm.phone !== verifiedPhone) {
+          setError("Verify the mobile number used for this delivery address.");
+          return;
+        }
+        setGuestAddressReady(true);
+        setShowAddressForm(false);
+        return;
+      }
       const response = await api.post<{ data: { address: Address } }>(
         "/users/addresses",
         {
@@ -306,6 +394,10 @@ export default function CheckoutPage() {
   }
 
   function cancelAddressEntry() {
+    if (isBuyNow && isGuest && buyNowItem) {
+      router.push(`/products/${buyNowItem.slug}`);
+      return;
+    }
     setAddressForm(emptyAddress);
     setFieldErrors({});
     setIsPincodeValid(false);
@@ -318,6 +410,58 @@ export default function CheckoutPage() {
   }
 
   async function placeOrder() {
+    if (isBuyNow) {
+      if (!buyNowItem) {
+        setError("Could not load this product. Return to the product page and try again.");
+        return;
+      }
+      if (isGuest && (!verificationId || !guestAddressReady || addressForm.phone !== verifiedPhone)) {
+        setError("Verify your mobile number and add a delivery address before placing the order.");
+        return;
+      }
+      if (showAddressForm || (!isGuest && !selectedAddressId)) {
+        setError("Save or select a delivery address before placing the order.");
+        return;
+      }
+
+      setError("");
+      setIsSubmitting(true);
+      try {
+        const addressInput = {
+          name: addressForm.name,
+          phone: addressForm.phone,
+          line1: addressForm.line1,
+          line2: addressForm.line2 || null,
+          city: addressForm.city,
+          state: addressForm.state,
+          pincode: addressForm.pincode,
+          country: "India",
+        };
+        const response = await api.post<OrderResponse>("/orders/buy-now", {
+          productId: buyNowItem.productId,
+          variantId: buyNowItem.variantId,
+          quantity: buyNowItem.quantity,
+          paymentMethod,
+          ...(isGuest || !selectedAddressId
+            ? { address: addressInput }
+            : { addressId: selectedAddressId }),
+          ...(isGuest ? { verificationId } : {}),
+        });
+        router.push(
+          `/order-confirmation/${response.data.orderNumber}${isGuest ? "?guest=true" : ""}`,
+        );
+      } catch (requestError) {
+        setError(
+          requestError instanceof ApiError
+            ? requestError.message
+            : "Could not place your order.",
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!selectedAddressId) {
       setError("Select or add a delivery address.");
       return;
@@ -408,7 +552,17 @@ export default function CheckoutPage() {
         Loading checkout...
       </main>
     );
-  if (!cart?.items.length)
+  if (!cart && error)
+    return (
+      <main className="section-container py-24 text-center">
+        <h1 className="section-heading">Checkout unavailable</h1>
+        <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>
+        <Link href="/shop" className="mt-6 inline-block text-sm font-semibold text-brand-700">
+          Return to shop
+        </Link>
+      </main>
+    );
+  if (!isBuyNow && !cart?.items.length)
     return (
       <main className="section-container py-24 text-center">
         <h1 className="section-heading">Your cart is empty</h1>
@@ -420,18 +574,37 @@ export default function CheckoutPage() {
         </Link>
       </main>
     );
+  if (!cart || (isBuyNow && !buyNowItem))
+    return (
+      <main className="section-container py-24 text-center">
+        <p role="alert" className="text-sm text-destructive">{error || "Could not load checkout."}</p>
+        <Link href="/shop" className="mt-6 inline-block text-sm font-semibold text-brand-700">
+          Return to shop
+        </Link>
+      </main>
+    );
 
   return (
     <main className="section-container min-h-screen py-10 md:py-16">
       <Link
-        href="/cart"
+        href={buyNowItem ? `/products/${buyNowItem.slug}` : "/cart"}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-brand-700"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to cart
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {buyNowItem ? "Back to product" : "Back to cart"}
       </Link>
       <h1 className="section-heading mt-5">Checkout</h1>
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_360px]">
         <section>
+          {isBuyNow && isGuest && !verificationId ? (
+            <div>
+              <h2 className="font-display text-2xl font-bold">Verify your mobile number</h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Verify your number to continue as a guest. You won’t need to create an account.
+              </p>
+              <GuestPhoneVerification onVerified={onGuestPhoneVerified} />
+            </div>
+          ) : (
+          <>
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-bold">
               Delivery address
@@ -480,6 +653,23 @@ export default function CheckoutPage() {
               ))}
             </div>
           )}
+          {isBuyNow && isGuest && guestAddressReady && !showAddressForm && (
+            <div className="mt-5 border border-border p-4 text-sm">
+              <strong className="block">{addressForm.name}</strong>
+              {addressForm.line1}{addressForm.line2 ? `, ${addressForm.line2}` : ""}
+              <br />
+              {addressForm.city}, {addressForm.state} {addressForm.pincode}
+              <br />
+              {verifiedPhone} · Verified
+              <button
+                type="button"
+                onClick={() => setShowAddressForm(true)}
+                className="mt-3 block text-sm font-semibold text-brand-700"
+              >
+                Edit address
+              </button>
+            </div>
+          )}
           {showAddressForm && (
             <form
               onSubmit={createAddress}
@@ -515,7 +705,12 @@ export default function CheckoutPage() {
               </div>
               <div>
                 <label htmlFor="address-phone" className="mb-1 block text-sm font-medium">Phone <span aria-hidden="true" className="text-destructive">*</span></label>
-                <PhoneField id="address-phone" value={addressForm.phone} onChange={(value) => updateAddress("phone", value)} error={fieldErrors.phone} />
+                {isBuyNow && isGuest ? (
+                  <input id="address-phone" value={verifiedPhone} readOnly className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm" />
+                ) : (
+                  <PhoneField id="address-phone" value={addressForm.phone} onChange={(value) => updateAddress("phone", value)} error={fieldErrors.phone} />
+                )}
+                {isBuyNow && isGuest && <span className="mt-1 block text-xs text-brand-700">Mobile number verified</span>}
               </div>
               <div>
                 <label
@@ -544,6 +739,11 @@ export default function CheckoutPage() {
                 {isPincodeChecking && (
                   <span className="mt-1 block text-xs text-muted-foreground">
                     Checking pincode...
+                  </span>
+                )}
+                {isPincodeLookupUnavailable && (
+                  <span role="status" className="mt-1 block text-xs text-amber-700">
+                    Lookup is unavailable. Enter the city and state manually.
                   </span>
                 )}
                 {isPincodeValid && (
@@ -602,10 +802,11 @@ export default function CheckoutPage() {
                 <input
                   id="address-city"
                   required
-                  readOnly
+                  readOnly={!isPincodeLookupUnavailable}
                   value={addressForm.city}
-                  placeholder="Enter a valid pincode first"
-                  className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm"
+                  onChange={(event) => updateAddress("city", event.target.value)}
+                  placeholder={isPincodeLookupUnavailable ? "Enter city" : "Enter a valid pincode first"}
+                  className={`h-10 w-full rounded-lg border border-input px-3 text-sm ${isPincodeLookupUnavailable ? "bg-white" : "bg-muted"}`}
                 />
               </div>
               <div>
@@ -618,10 +819,11 @@ export default function CheckoutPage() {
                 <input
                   id="address-state"
                   required
-                  readOnly
+                  readOnly={!isPincodeLookupUnavailable}
                   value={addressForm.state}
-                  placeholder="Enter a valid pincode first"
-                  className="h-10 w-full rounded-lg border border-input bg-muted px-3 text-sm"
+                  onChange={(event) => updateAddress("state", event.target.value)}
+                  placeholder={isPincodeLookupUnavailable ? "Enter state" : "Enter a valid pincode first"}
+                  className={`h-10 w-full rounded-lg border border-input px-3 text-sm ${isPincodeLookupUnavailable ? "bg-white" : "bg-muted"}`}
                 />
               </div>
               <div className="flex gap-3 sm:col-span-2">
@@ -635,11 +837,11 @@ export default function CheckoutPage() {
                 </button>
                 <Button
                   type="submit"
-                  disabled={isPincodeChecking || !isPincodeValid}
+                  disabled={isPincodeChecking || (!isPincodeValid && !isPincodeLookupUnavailable)}
                   className="flex-1 bg-brand-600 text-white hover:bg-brand-700"
                   isLoading={isSubmitting}
                 >
-                  Save address
+                  {isGuest && isBuyNow ? "Continue" : "Save address"}
                 </Button>
               </div>
             </form>
@@ -674,14 +876,21 @@ export default function CheckoutPage() {
               */}
             </div>
           </div>
-          {error && (
-            <p role="alert" className="mt-6 text-sm text-destructive">
-              {error}
-            </p>
+          </>
           )}
+          {error && <p role="alert" className="mt-6 text-sm text-destructive">{error}</p>}
         </section>
         <aside className="h-fit border border-border bg-brand-50/60 p-6">
           <h2 className="font-display text-2xl font-bold">Order summary</h2>
+          {buyNowItem && (
+            <div className="mt-4 border-y border-border py-3 text-sm">
+              <p className="font-semibold">{buyNowItem.name}</p>
+              {buyNowItem.variantName && <p className="mt-1 text-muted-foreground">{buyNowItem.variantName}</p>}
+              <p className="mt-1 text-muted-foreground">
+                {formatPrice(buyNowItem.price)} × {buyNowItem.quantity}
+              </p>
+            </div>
+          )}
           <div className="mt-6 space-y-3 text-sm">
             <div className="flex justify-between">
               <span>Subtotal</span>
@@ -693,12 +902,12 @@ export default function CheckoutPage() {
                 -{formatPrice(cart.discount + couponDiscount)}
               </span>
             </div>
-            <div className="border-y border-border py-3">
+            {!isBuyNow && <div className="border-y border-border py-3">
               <label htmlFor="checkout-coupon" className="mb-2 block text-xs font-semibold">Coupon code</label>
               <div className="flex gap-2"><input id="checkout-coupon" value={couponCode} onChange={(event) => setCouponCode(event.target.value.toUpperCase())} disabled={Boolean(coupon)} className="h-10 min-w-0 flex-1 border border-input bg-white px-3 text-sm" placeholder="Enter code" /><button type="button" onClick={() => coupon ? (setCoupon(null), setCouponCode("")) : void applyCoupon()} disabled={couponLoading || (!coupon && !couponCode.trim())} className="h-10 border border-brand-700 px-3 text-xs font-semibold text-brand-700 disabled:opacity-50">{couponLoading ? "Checking" : coupon ? "Remove" : "Apply"}</button></div>
               {coupon && <p className="mt-2 text-xs text-brand-700">{coupon.code} applied{coupon.description ? ` · ${coupon.description}` : ""}</p>}
               {couponError && <p role="alert" className="mt-2 text-xs text-destructive">{couponError}</p>}
-            </div>
+            </div>}
             <div className="flex justify-between">
               <span>Shipping</span>
               <span>{formatPrice(cart.shippingCharge)}</span>
@@ -711,7 +920,12 @@ export default function CheckoutPage() {
           <Button
             type="button"
             onClick={() => void placeOrder()}
-            disabled={showAddressForm || !selectedAddressId}
+            disabled={
+              showAddressForm ||
+              (isBuyNow
+                ? (isGuest ? !verificationId || !guestAddressReady : !selectedAddressId)
+                : !selectedAddressId)
+            }
             isLoading={isSubmitting}
             className="mt-6 w-full bg-brand-600 text-white hover:bg-brand-700"
           >

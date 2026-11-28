@@ -56,6 +56,7 @@ export default function AddressBook() {
   const [isLocating, setIsLocating] = useState(false);
   const [isPincodeChecking, setIsPincodeChecking] = useState(false);
   const [isPincodeValid, setIsPincodeValid] = useState(false);
+  const [isPincodeLookupUnavailable, setIsPincodeLookupUnavailable] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -90,6 +91,7 @@ export default function AddressBook() {
     });
     if (field === "pincode") {
       setIsPincodeValid(false);
+      setIsPincodeLookupUnavailable(false);
       setError("");
       setForm((current) => ({ ...current, city: "", state: "" }));
     }
@@ -114,38 +116,34 @@ export default function AddressBook() {
     }
     setIsPincodeChecking(true);
     try {
-      const response = await fetch(
-        `https://api.postalpincode.in/pincode/${value}`,
+      const response = await api.get<{ data: { city: string; state: string } }>(
+        `/users/pincode/${value}`,
       );
-      const results = (await response.json()) as Array<{
-        Status: string;
-        PostOffice?: Array<{
-          District?: string;
-          State?: string;
-          Block?: string;
-        }>;
-      }>;
-      const office = results[0]?.PostOffice?.[0];
-      if (results[0]?.Status !== "Success" || !office) {
-        setIsPincodeValid(false);
-        setFieldErrors((current) => ({ ...current, pincode: "This pincode was not found in India Post records." }));
-        setError("This pincode was not found in India Post records.");
-        return false;
-      }
       if (fillLocation)
         setForm((current) => ({
           ...current,
-          city: office.District || office.Block || current.city,
-          state: office.State || current.state,
+          city: response.data.city || current.city,
+          state: response.data.state || current.state,
         }));
       setError("");
       setIsPincodeValid(true);
+      setIsPincodeLookupUnavailable(false);
       setFieldErrors((current) => { const next = { ...current }; delete next.pincode; return next; });
       return true;
-    } catch {
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 502) {
+        setIsPincodeLookupUnavailable(true);
+        setFieldErrors((current) => { const next = { ...current }; delete next.pincode; return next; });
+        setError("");
+        return false;
+      }
+      const message = requestError instanceof ApiError
+        ? requestError.message
+        : "Could not verify this pincode. Please try again.";
       setIsPincodeValid(false);
-      setFieldErrors((current) => ({ ...current, pincode: "Could not verify this pincode. Please try again." }));
-      setError("Could not verify this pincode. Please try again.");
+      setIsPincodeLookupUnavailable(false);
+      setFieldErrors((current) => ({ ...current, pincode: message }));
+      setError(message);
       return false;
     } finally {
       setIsPincodeChecking(false);
@@ -221,12 +219,12 @@ export default function AddressBook() {
     if (form.name.trim().length < 2) nextErrors.name = "Enter your full name.";
     if (!/^[6-9]\d{9}$/.test(form.phone)) nextErrors.phone = "Enter a valid 10-digit mobile number.";
     if (form.line1.trim().length < 5) nextErrors.line1 = "Enter your flat, house number, or building.";
-    if (!isPincodeValid) nextErrors.pincode = "Enter a valid pincode first.";
-    if (!form.city || !form.state) nextErrors.pincode = "Verify the pincode to fill city and state.";
+    if (!isPincodeValid && !isPincodeLookupUnavailable) nextErrors.pincode = "Verify the pincode first.";
+    if (!form.city.trim() || !form.state.trim()) nextErrors.pincode = "Enter a city and state for this pincode.";
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     try {
-      if (!(await verifyPincode(form.pincode, true))) {
+      if (!isPincodeLookupUnavailable && !isPincodeValid && !(await verifyPincode(form.pincode, true))) {
         setError("Enter a valid Indian pincode.");
         return;
       }
@@ -441,6 +439,7 @@ export default function AddressBook() {
                 className="mt-1 h-10 w-full border border-input px-3 text-sm"
               />
               {isPincodeChecking && <span className="mt-1 block text-xs text-muted-foreground">Checking pincode...</span>}
+              {isPincodeLookupUnavailable && <span role="status" className="mt-1 block text-xs text-amber-700">Lookup is unavailable. Enter the city and state manually.</span>}
               {isPincodeValid && <span className="mt-1 block text-xs text-brand-700">City and state verified</span>}
               {fieldErrors.pincode && <span className="mt-1 block text-xs text-destructive">{fieldErrors.pincode}</span>}
             </label>
@@ -471,25 +470,27 @@ export default function AddressBook() {
               City
               <input
                 required
-                readOnly
+                readOnly={!isPincodeLookupUnavailable}
                 value={form.city}
-                placeholder="Enter a valid pincode first"
-                className="mt-1 h-10 w-full border border-input bg-muted px-3 text-sm"
+                onChange={(event) => update("city", event.target.value)}
+                placeholder={isPincodeLookupUnavailable ? "Enter city" : "Enter a valid pincode first"}
+                className={`mt-1 h-10 w-full border border-input px-3 text-sm ${isPincodeLookupUnavailable ? "bg-white" : "bg-muted"}`}
               />
             </label>
             <label className="text-sm font-medium">
               State
               <input
                 required
-                readOnly
+                readOnly={!isPincodeLookupUnavailable}
                 value={form.state}
-                placeholder="Enter a valid pincode first"
-                className="mt-1 h-10 w-full border border-input bg-muted px-3 text-sm"
+                onChange={(event) => update("state", event.target.value)}
+                placeholder={isPincodeLookupUnavailable ? "Enter state" : "Enter a valid pincode first"}
+                className={`mt-1 h-10 w-full border border-input px-3 text-sm ${isPincodeLookupUnavailable ? "bg-white" : "bg-muted"}`}
               />
             </label>
             <Button
               type="submit"
-              disabled={isPincodeChecking || !isPincodeValid}
+              disabled={isPincodeChecking || (!isPincodeValid && !isPincodeLookupUnavailable)}
               className="sm:col-span-2"
             >
               {isPincodeChecking ? "Checking pincode..." : "Save address"}

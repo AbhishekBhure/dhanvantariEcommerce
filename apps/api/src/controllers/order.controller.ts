@@ -1,5 +1,4 @@
 import { Request, Response, NextFunction } from "express";
-import { nanoid } from "nanoid";
 import prisma from "../lib/prisma.js";
 import {
   BadRequestError,
@@ -8,11 +7,7 @@ import {
 import { CreateOrderInput } from "@dhanvantari/validation";
 import { OrderStatus } from "@dhanvantari/shared-types";
 import { sendOrderConfirmationEmail } from "../lib/email.js";
-import { getShippingCharge } from "../lib/shipping.js";
-
-function generateOrderNumber(): string {
-  return `DHV-${Date.now()}-${nanoid(6).toUpperCase()}`;
-}
+import { createOrderRecord } from "../lib/orderCreation.js";
 
 async function calculateCouponDiscount(
   couponCode: string | null | undefined,
@@ -66,7 +61,7 @@ export async function createOrder(
 ): Promise<void> {
   try {
     const userId = req.user!.userId;
-    const { addressId, paymentMethod, couponCode, notes } = req.body as CreateOrderInput;
+    const { addressId, couponCode, notes } = req.body as CreateOrderInput;
 
     // Get address and verify ownership
     const address = await prisma.address.findFirst({
@@ -128,103 +123,29 @@ export async function createOrder(
       userId
     );
 
-    const shippingCharge = getShippingCharge(cart.items.length);
-    const total = Math.max(0, subtotal - couponDiscount + shippingCharge);
-
-    // Create order in a transaction
-    const order = await prisma.$transaction(async (tx) => {
-      // Decrement stock
-      for (const item of cart.items) {
-        if (item.variantId) {
-          await tx.productVariant.update({
-            where: { id: item.variantId },
-            data: { stock: { decrement: item.quantity } },
-          });
-        } else {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { stock: { decrement: item.quantity } },
-          });
-        }
-
-        await tx.inventoryLog.create({
-          data: {
-            productId: item.productId,
-            variantId: item.variantId ?? null,
-            delta: -item.quantity,
-            reason: "ORDER_PLACED",
-          },
-        });
-      }
-
-      const newOrder = await tx.order.create({
-        data: {
-          orderNumber: generateOrderNumber(),
-          userId,
-          addressId,
-          status: OrderStatus.PENDING_PAYMENT,
-          paymentMethod,
-          subtotal,
-          discount: 0,
-          couponDiscount,
-          shippingCharge,
-          total,
-          couponCode: couponCode ?? null,
-          notes: notes ?? null,
-          addressName: address.name,
-          addressPhone: address.phone,
-          addressLine1: address.line1,
-          addressLine2: address.line2 ?? null,
-          addressCity: address.city,
-          addressState: address.state,
-          addressPincode: address.pincode,
-          addressCountry: address.country,
-          items: {
-            create: cart.items.map((item) => ({
-              productId: item.productId,
-              variantId: item.variantId ?? null,
-              productName: item.product.name,
-              variantName: item.variant?.name ?? null,
-              productImageUrl: item.product.images[0]?.url ?? null,
-              sku: item.variant?.sku ?? null,
-              mrp: Number(item.variant?.mrp ?? item.product.mrp),
-              price: Number(item.variant?.price ?? item.product.price),
-              quantity: item.quantity,
-              total: Number(item.variant?.price ?? item.product.price) * item.quantity,
-            })),
-          },
-          statusHistory: {
-            create: { status: OrderStatus.PENDING_PAYMENT, changedBy: "SYSTEM" },
-          },
-        },
-      });
-
-      // Create payment record
-      await tx.payment.create({
-        data: {
-          orderId: newOrder.id,
-          method: paymentMethod,
-          status: "PENDING",
-          amount: total,
-          currency: "INR",
-        },
-      });
-
-      // Increment coupon usage
-      if (couponId) {
-        await tx.coupon.update({
-          where: { id: couponId },
-          data: { usageCount: { increment: 1 } },
-        });
-        await tx.couponRedemption.create({
-          data: { couponId, userId, orderId: newOrder.id },
-        });
-      }
-
-      // Clear cart
-      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
-
-      return newOrder;
+    const lines = cart.items.map((item) => ({
+      productId: item.productId,
+      variantId: item.variantId ?? null,
+      productName: item.product.name,
+      variantName: item.variant?.name ?? null,
+      productImageUrl: item.product.images[0]?.url ?? null,
+      sku: item.variant?.sku ?? null,
+      mrp: Number(item.variant?.mrp ?? item.product.mrp),
+      price: Number(item.variant?.price ?? item.product.price),
+      quantity: item.quantity,
+    }));
+    const { order, shippingCharge, total } = await createOrderRecord({
+      userId,
+      addressId,
+      address,
+      lines,
+      subtotal,
+      discount: 0,
+      couponDiscount,
+      couponCode: couponCode ?? null,
+      couponId,
+      notes: notes ?? null,
+      clearCartId: cart.id,
     });
 
     /*

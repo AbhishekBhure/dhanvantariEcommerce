@@ -13,7 +13,7 @@ const footerLinks = {
     { href: "/categories/body-care", label: "Body Care" },
   ],
   help: [
-    { href: "/account/orders", label: "Track Order" },
+    { href: "/track-order", label: "Track Guest Order" },
     { href: "/contact", label: "Contact Us" },
     { href: "/shipping-policy", label: "Shipping Policy" },
     { href: "/return-policy", label: "Return & Refund Policy" },

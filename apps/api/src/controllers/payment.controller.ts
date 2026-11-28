@@ -88,7 +88,7 @@ export async function verifyPayment(
       }),
     ]);
 
-    if (order.user.email) {
+    if (order.user?.email) {
       await Promise.all([
         sendPaymentSuccessEmail(order.user.email, { customerName: order.user.name, orderNumber: order.orderNumber, orderId: order.id, amount: Number(order.total), paymentId: razorpayPaymentId }),
         sendOrderConfirmationEmail(order.user.email, {
@@ -180,7 +180,7 @@ export async function handleWebhook(
             },
           }),
         ]);
-        if (payment.order.user.email) {
+        if (payment.order.user?.email) {
           await Promise.all([
             sendPaymentSuccessEmail(payment.order.user.email, { customerName: payment.order.user.name, orderNumber: payment.order.orderNumber, orderId: payment.order.id, amount: Number(payment.order.total), paymentId: gatewayPaymentId }),
             sendOrderConfirmationEmail(payment.order.user.email, {
@@ -225,7 +225,7 @@ export async function handleWebhook(
             },
           }),
         ]);
-        if (payment.order.user.email) {
+        if (payment.order.user?.email) {
           await sendPaymentFailureEmail(payment.order.user.email, { customerName: payment.order.user.name, orderNumber: payment.order.orderNumber, orderId: payment.order.id, amount: Number(payment.amount) });
         }
       }

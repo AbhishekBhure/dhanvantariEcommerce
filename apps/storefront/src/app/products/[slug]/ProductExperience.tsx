@@ -8,6 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { formatPrice, getImageUrl } from "@/lib/utils";
 import { useAppSelector } from "@/store/hooks";
 import AddToCartButton from "./AddToCartButton";
+import BuyNowButton from "./BuyNowButton";
 
 type ProductWithReviews = Product & { reviews?: Array<{ id: string; rating: number; title: string | null; body: string | null; createdAt: string; user: { name: string } }> };
 
@@ -69,7 +70,7 @@ export default function ProductExperience({ product }: { product: ProductWithRev
         <p className="mt-4 text-lg leading-relaxed text-muted-foreground">{product.shortDescription}</p>
         {variants.length > 0 && <label className="mt-6 block max-w-sm text-sm font-medium">Choose size or variant<select value={variantId} onChange={(event) => setVariantId(event.target.value)} className="mt-2 h-11 w-full border border-input bg-background px-3 text-sm"><option value="">Select an option</option>{variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.name} · {formatPrice(variant.price)}{variant.stock <= 0 ? " · Out of stock" : ""}</option>)}</select></label>}
         <div className="mt-7 flex items-baseline gap-3"><span className="text-3xl font-bold text-brand-700">{formatPrice(price)}</span>{discount > 0 && <><span className="text-base text-muted-foreground line-through">{formatPrice(mrp)}</span><span className="text-sm font-semibold text-gold-600">{discount}% off</span></>}</div>
-        <div className="mt-7 flex max-w-sm gap-3"><div className="flex-1"><AddToCartButton productId={product.id} variantId={selectedVariant?.id} disabled={stock === 0 || (variants.length > 0 && !selectedVariant)} /></div><button type="button" onClick={() => void toggleWishlist()} aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"} className={`flex h-12 w-12 items-center justify-center border ${isWishlisted ? "border-brand-600 text-brand-700" : "border-border text-muted-foreground"}`}><Heart className="h-5 w-5" fill={isWishlisted ? "currentColor" : "none"} /></button></div>
+        <div className="mt-7 flex max-w-sm flex-col gap-3"><div className="flex gap-3"><div className="flex-1"><AddToCartButton productId={product.id} variantId={selectedVariant?.id} disabled={stock === 0 || (variants.length > 0 && !selectedVariant)} /></div><button type="button" onClick={() => void toggleWishlist()} aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"} className={`flex h-12 w-12 items-center justify-center border ${isWishlisted ? "border-brand-600 text-brand-700" : "border-border text-muted-foreground"}`}><Heart className="h-5 w-5" fill={isWishlisted ? "currentColor" : "none"} /></button></div><BuyNowButton productId={product.id} slug={product.slug} variantId={selectedVariant?.id} disabled={stock === 0 || (variants.length > 0 && !selectedVariant)} /></div>
         {wishlistError && <p role="alert" className="mt-2 text-sm text-destructive">{wishlistError}</p>}
         <p className="mt-3 text-sm text-muted-foreground">{stock > 0 ? `${stock} available` : "Currently unavailable"}</p>
       </div>

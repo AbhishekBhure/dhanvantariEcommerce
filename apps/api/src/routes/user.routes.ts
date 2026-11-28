@@ -7,10 +7,13 @@ import {
   createAddress,
   updateAddress,
   deleteAddress,
+  lookupPincode,
   updateProfile,
 } from "../controllers/user.controller.js";
 
 const router: ReturnType<typeof Router> = Router();
+
+router.get("/pincode/:pincode", lookupPincode);
 
 router.use(authenticate);
 

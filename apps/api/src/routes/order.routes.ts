@@ -1,10 +1,24 @@
 import { Router } from "express";
-import { authenticate } from "../middleware/auth.js";
+import { authenticate, optionalAuth } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
-import { createOrderSchema } from "@dhanvantari/validation";
+import {
+  buyNowOrderSchema,
+  buyNowQuoteSchema,
+  createOrderSchema,
+  guestOrderLookupSchema,
+} from "@dhanvantari/validation";
 import { createOrder, getMyOrders, getOrderById } from "../controllers/order.controller.js";
+import {
+  createBuyNowOrder,
+  getBuyNowQuote,
+  lookupGuestOrder,
+} from "../controllers/buyNow.controller.js";
 
 const router: ReturnType<typeof Router> = Router();
+
+router.post("/buy-now/quote", validate(buyNowQuoteSchema), getBuyNowQuote);
+router.post("/buy-now", optionalAuth, validate(buyNowOrderSchema), createBuyNowOrder);
+router.post("/guest/lookup", validate(guestOrderLookupSchema), lookupGuestOrder);
 
 router.use(authenticate);
 

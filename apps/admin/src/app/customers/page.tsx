@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AdminLayout from "@/components/AdminLayout";
+import TypeToConfirmDeleteDialog from "@/components/TypeToConfirmDeleteDialog";
 import { deleteCustomer, loadCustomers, toggleCustomer, type Customer } from "@/store/adminSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
@@ -11,6 +12,7 @@ export default function CustomersPage() {
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  const [deleteTargetCustomer, setDeleteTargetCustomer] = useState<Customer | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
@@ -23,28 +25,35 @@ export default function CustomersPage() {
     setUpdatingId("");
   }
 
-  async function handleDeleteCustomer(customer: Customer) {
-    const confirmed = window.confirm(
-      `Permanently delete ${customer.name}? Their profile and associated reviews, cart, and saved data will be removed. Customers with past orders cannot be deleted.`,
-    );
-    if (!confirmed) return;
-
+  function handleDeleteCustomer(customer: Customer) {
     setError("");
+    setDeleteTargetCustomer(customer);
+  }
+
+  async function confirmDeleteCustomer() {
+    if (!deleteTargetCustomer) return;
+
+    const customer = deleteTargetCustomer;
     setDeletingId(customer.id);
-    const result = await dispatch(deleteCustomer(customer));
-    if (deleteCustomer.rejected.match(result)) {
-      setError(result.payload as string ?? "Could not permanently delete customer.");
-    } else {
-      const reloadResult = await dispatch(loadCustomers({
-        page,
-        pageSize: 20,
-        search: search.trim() || undefined,
-      }));
-      if (loadCustomers.rejected.match(reloadResult)) {
-        setError(reloadResult.payload as string ?? "Customer was deleted, but the list could not be refreshed.");
+    setError("");
+    try {
+      const result = await dispatch(deleteCustomer(customer));
+      if (deleteCustomer.rejected.match(result)) {
+        setError(result.payload as string ?? "Could not permanently delete customer.");
+      } else {
+        const reloadResult = await dispatch(loadCustomers({
+          page,
+          pageSize: 20,
+          search: search.trim() || undefined,
+        }));
+        if (loadCustomers.rejected.match(reloadResult)) {
+          setError(reloadResult.payload as string ?? "Customer was deleted, but the list could not be refreshed.");
+        }
       }
+    } finally {
+      setDeleteTargetCustomer(null);
+      setDeletingId("");
     }
-    setDeletingId("");
   }
 
   return (
@@ -105,6 +114,15 @@ export default function CustomersPage() {
         {!customers.length && <p className="py-16 text-center text-slate-400 text-sm">No customers registered yet.</p>}
       </div>
       <div className="mt-4 flex justify-end gap-2"><button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Previous</button><button type="button" disabled={customers.length < 20} onClick={() => setPage((current) => current + 1)} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Next</button></div>
+      {deleteTargetCustomer && (
+        <TypeToConfirmDeleteDialog
+          title={`Permanently delete ${deleteTargetCustomer.name}?`}
+          description="All orders must be deleted first. This permanently removes the customer profile and related saved data and cannot be undone."
+          isDeleting={deletingId === deleteTargetCustomer.id}
+          onCancel={() => setDeleteTargetCustomer(null)}
+          onConfirm={() => void confirmDeleteCustomer()}
+        />
+      )}
     </AdminLayout>
   );
 }

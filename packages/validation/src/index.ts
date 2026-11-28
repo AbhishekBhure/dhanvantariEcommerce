@@ -29,6 +29,10 @@ export const phoneOtpVerifySchema = phoneOtpRequestSchema.extend({
   code: z.string().regex(/^\d{4}$/, "Enter the 4-digit verification code"),
 });
 
+export const guestCheckoutOtpVerifySchema = phoneOtpVerifySchema.extend({
+  challengeId: z.string().uuid(),
+});
+
 export const emailOtpRequestSchema = z.object({
   email: z.string().trim().toLowerCase().email("Invalid email address"),
 });
@@ -201,6 +205,33 @@ export const createOrderSchema = z.object({
   notes: z.string().max(500).optional().nullable(),
 });
 
+export const buyNowQuoteSchema = z.object({
+  productId: z.string().uuid(),
+  variantId: z.string().uuid().optional().nullable(),
+  quantity: z.number().int().min(1).max(10).default(1),
+});
+
+export const buyNowOrderSchema = buyNowQuoteSchema.extend({
+  addressId: z.string().uuid().optional().nullable(),
+  address: addressSchema.optional(),
+  verificationId: z.string().uuid().optional(),
+  paymentMethod: z.literal("COD"),
+}).superRefine((input, context) => {
+  if (!input.addressId && !input.address) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A delivery address is required",
+      path: ["address"],
+    });
+  }
+});
+
+export const guestOrderLookupSchema = z.object({
+  orderNumber: z.string().min(1).max(100),
+  phone: phoneOtpRequestSchema.shape.phone,
+  verificationId: z.string().uuid(),
+});
+
 export const verifyPaymentSchema = z.object({
   orderId: z.string().uuid(),
   razorpayOrderId: z.string().min(1),
@@ -254,6 +285,10 @@ export const updateOrderStatusSchema = z.object({
     "REFUNDED",
   ]),
   notes: z.string().max(500).optional(),
+});
+
+export const deleteConfirmationSchema = z.object({
+  confirmation: z.literal("delete"),
 });
 
 export const addShipmentSchema = z.object({
@@ -377,6 +412,9 @@ export type AddToCartInput = z.infer<typeof addToCartSchema>;
 export type UpdateCartItemInput = z.infer<typeof updateCartItemSchema>;
 export type ApplyCouponInput = z.infer<typeof applyCouponSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+export type BuyNowQuoteInput = z.infer<typeof buyNowQuoteSchema>;
+export type BuyNowOrderInput = z.infer<typeof buyNowOrderSchema>;
+export type GuestOrderLookupInput = z.infer<typeof guestOrderLookupSchema>;
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>;
 export type CouponInput = z.infer<typeof couponSchema>;
 export type InventoryAdjustmentInput = z.infer<typeof inventoryAdjustmentSchema>;

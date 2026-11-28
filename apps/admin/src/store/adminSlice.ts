@@ -13,7 +13,7 @@ export type Dashboard = {
 };
 export type Product = { id: string; name: string; sku: string | null; price: number; stock: number; isPublished: boolean; categories: string[]; orderCount: number };
 export type Category = { id: string; name: string; slug: string; description: string | null; isPublished: boolean; sortOrder: number; _count?: { products: number } };
-export type Order = { id: string; orderNumber: string; status: string; total: number; createdAt: string; user: { name: string } | null };
+export type Order = { id: string; orderNumber: string; status: string; total: number; createdAt: string; addressName: string; addressPhone: string; user: { name: string } | null };
 export type Customer = { id: string; name: string; email: string | null; phone: string | null; isActive: boolean; createdAt: string; _count: { orders: number } };
 export type ContentPage = { id: string; slug: string; title: string; excerpt: string | null; content: string; featuredImage: string | null; isPublished: boolean; metaTitle: string | null; metaDescription: string | null; updatedAt: string };
 export type BlogPost = { id: string; slug: string; title: string; excerpt: string | null; content: string; coverImage: string | null; category: string | null; tags: string | null; authorName: string; isPublished: boolean; publishedAt: string | null; metaTitle: string | null; metaDescription: string | null; createdAt: string; updatedAt: string };
@@ -122,12 +122,16 @@ export const updateOrderStatus = createAsyncThunk("admin/updateOrderStatus", asy
   try { await api(`/admin/orders/${payload.orderId}/status`, { method: "PATCH", body: JSON.stringify({ status: payload.status }) }); await dispatch(loadOrders()).unwrap(); }
   catch (error) { return rejectWithValue(messageFrom(error, "Could not update order status.")); }
 });
+export const deleteOrder = createAsyncThunk("admin/deleteOrder", async (orderId: string, { rejectWithValue }) => {
+  try { await api(`/admin/orders/${orderId}`, { method: "DELETE", body: JSON.stringify({ confirmation: "delete" }) }); }
+  catch (error) { return rejectWithValue(messageFrom(error, "Could not permanently delete order.")); }
+});
 export const toggleCustomer = createAsyncThunk("admin/toggleCustomer", async (customer: Customer, { dispatch, rejectWithValue }) => {
   try { await api(`/admin/customers/${customer.id}/status`, { method: "PATCH", body: JSON.stringify({ isActive: !customer.isActive }) }); await dispatch(loadCustomers()).unwrap(); }
   catch (error) { return rejectWithValue(messageFrom(error, "Could not update customer.")); }
 });
 export const deleteCustomer = createAsyncThunk("admin/deleteCustomer", async (customer: Customer, { rejectWithValue }) => {
-  try { await api(`/admin/customers/${customer.id}`, { method: "DELETE" }); }
+  try { await api(`/admin/customers/${customer.id}`, { method: "DELETE", body: JSON.stringify({ confirmation: "delete" }) }); }
   catch (error) { return rejectWithValue(messageFrom(error, "Could not permanently delete customer.")); }
 });
 export const loadCoupons = createAsyncThunk("admin/loadCoupons", async (_, { rejectWithValue }) => {

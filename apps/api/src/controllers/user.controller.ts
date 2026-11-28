@@ -1,18 +1,21 @@
 import { Request, Response, NextFunction } from "express";
 import prisma from "../lib/prisma.js";
-import { BadRequestError, NotFoundError } from "../middleware/errorHandler.js";
+import { AppError, BadRequestError, NotFoundError } from "../middleware/errorHandler.js";
+import { getIndianPincodeOffices, type IndianPincodeOffice } from "../lib/indianPincode.js";
+import logger from "../lib/logger.js";
 import { AddressInput } from "@dhanvantari/validation";
 
-type PostalLookup = { Status: string; PostOffice?: Array<{ Name?: string; District?: string; State?: string; Block?: string }> };
-
 async function validateIndianPincode(pincode: string, city: string, state: string): Promise<void> {
-  const response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, { signal: AbortSignal.timeout(5000) });
-  if (!response.ok) throw new BadRequestError("Could not verify this pincode right now");
-  const results = await response.json() as PostalLookup[];
-  const result = results[0];
-  const offices = result?.PostOffice ?? [];
-  if (result?.Status !== "Success" || offices.length === 0) {
-    throw new BadRequestError("Enter a valid Indian pincode");
+  let offices: IndianPincodeOffice[];
+  try {
+    offices = await getIndianPincodeOffices(pincode);
+  } catch (error) {
+    if (!(error instanceof AppError) || error.statusCode !== 502) throw error;
+    logger.warn(
+      { service: "postal-pincode-lookup" },
+      "Postal lookup unavailable; accepting the provided city and state after pincode format validation",
+    );
+    return;
   }
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
   const normalizedCity = normalize(city);
@@ -23,6 +26,30 @@ async function validateIndianPincode(pincode: string, city: string, state: strin
     return cityMatches && normalize(office.State ?? "") === normalizedState;
   });
   if (!matches) throw new BadRequestError("City and state do not match this pincode");
+}
+
+// GET /api/users/pincode/:pincode
+export async function lookupPincode(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const pincode = String(req.params["pincode"] ?? "");
+    const offices = await getIndianPincodeOffices(pincode);
+    const office = offices.find((candidate) => candidate.State && (candidate.District || candidate.Block || candidate.Name));
+    if (!office) throw new AppError("No city or state is available for this pincode", 502);
+
+    res.json({
+      success: true,
+      data: {
+        city: office.District || office.Block || office.Name,
+        state: office.State,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
 }
 
 // GET /api/users/addresses

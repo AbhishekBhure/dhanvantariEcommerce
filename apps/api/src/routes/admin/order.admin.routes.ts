@@ -4,6 +4,7 @@ import { validate } from "../../middleware/validate.js";
 import { NotFoundError, BadRequestError, ConflictError } from "../../middleware/errorHandler.js";
 import {
   updateOrderStatusSchema,
+  deleteConfirmationSchema,
   addShipmentSchema,
   paginationSchema,
   codCollectionSchema,
@@ -48,6 +49,8 @@ router.get("/", validate(paginationSchema, "query"), async (req, res, next) => {
     if (search) {
       where.OR = [
         { orderNumber: { contains: search, mode: "insensitive" } },
+        { addressName: { contains: search, mode: "insensitive" } },
+        { addressPhone: { contains: search, mode: "insensitive" } },
         { user: { email: { contains: search, mode: "insensitive" } } },
         { user: { name: { contains: search, mode: "insensitive" } } },
       ];
@@ -68,6 +71,8 @@ router.get("/", validate(paginationSchema, "query"), async (req, res, next) => {
           paymentMethod: true,
           total: true,
           createdAt: true,
+          addressName: true,
+          addressPhone: true,
           user: { select: { id: true, name: true, email: true } },
           _count: { select: { items: true } },
         },
@@ -135,6 +140,85 @@ router.get("/:id", async (req, res, next) => {
         },
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete("/:id", validate(deleteConfirmationSchema), async (req, res, next) => {
+  try {
+    const id = Array.isArray(req.params["id"]) ? req.params["id"][0] : req.params["id"] ?? "";
+    const authReq = req as Request & { user?: { userId: string } };
+
+    await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        include: { items: true, payment: true, shipment: true },
+      });
+      if (!order) throw new NotFoundError("Order");
+      if (order.status !== "PENDING_PAYMENT" && order.status !== "CANCELLED") {
+        throw new ConflictError("Only pending-payment or cancelled orders can be permanently deleted.");
+      }
+      const deletablePaymentStatuses: string[] = ["PENDING", "FAILED"];
+      if (
+        !deletablePaymentStatuses.includes(order.paymentStatus) ||
+        (order.payment && !deletablePaymentStatuses.includes(order.payment.status))
+      ) {
+        throw new ConflictError("Orders with successful or refunded payments cannot be deleted.");
+      }
+      if (
+        order.shipment &&
+        (
+          order.shipment.status !== ShipmentStatus.PENDING ||
+          ["BOOKING", "BOOKED", "UNKNOWN"].includes(order.shipment.indiaPostBookingStatus) ||
+          order.shipment.trackingNumber ||
+          order.shipment.awbNumber
+        )
+      ) {
+        throw new ConflictError("Reconcile or remove shipment tracking before deleting this order.");
+      }
+
+      for (const item of order.items) {
+        if (item.variantId) {
+          await tx.productVariant.update({
+            where: { id: item.variantId },
+            data: { stock: { increment: item.quantity } },
+          });
+        } else {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stock: { increment: item.quantity } },
+          });
+        }
+        await tx.inventoryLog.create({
+          data: {
+            productId: item.productId,
+            variantId: item.variantId,
+            delta: item.quantity,
+            reason: "ORDER_DELETED",
+            referenceId: order.id,
+            adjustedBy: authReq.user?.userId,
+          },
+        });
+      }
+
+      const redemptions = await tx.couponRedemption.findMany({
+        where: { orderId: order.id },
+        select: { couponId: true },
+      });
+      for (const redemption of redemptions) {
+        await tx.coupon.updateMany({
+          where: { id: redemption.couponId, usageCount: { gt: 0 } },
+          data: { usageCount: { decrement: 1 } },
+        });
+      }
+      await tx.couponRedemption.deleteMany({ where: { orderId: order.id } });
+      await tx.payment.deleteMany({ where: { orderId: order.id } });
+      await tx.shipment.deleteMany({ where: { orderId: order.id } });
+      await tx.order.delete({ where: { id: order.id } });
+    });
+
+    res.json({ success: true, message: "Order permanently deleted." });
   } catch (err) {
     next(err);
   }
@@ -326,7 +410,7 @@ router.post("/:id/india-post/book", validate(indiaPostBookingSchema), async (req
         total: Number(order.total),
         recipientName: order.addressName,
         recipientPhone: order.addressPhone,
-        recipientEmail: order.user.email ?? "",
+        recipientEmail: order.user?.email ?? "",
         addressLine1: order.addressLine1,
         addressLine2: order.addressLine2,
         city: order.addressCity,
@@ -564,7 +648,7 @@ router.post("/:id/cod-collection", validate(codCollectionSchema), async (req, re
       });
     });
 
-    if (order.user.email) {
+    if (order.user?.email) {
       await sendPaymentSuccessEmail(order.user.email, {
         customerName: order.user.name,
         orderNumber: order.orderNumber,

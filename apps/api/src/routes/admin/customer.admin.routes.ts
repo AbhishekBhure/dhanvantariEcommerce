@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../lib/prisma.js";
 import { validate } from "../../middleware/validate.js";
 import { ConflictError, NotFoundError } from "../../middleware/errorHandler.js";
-import { paginationSchema } from "@dhanvantari/validation";
+import { deleteConfirmationSchema, paginationSchema } from "@dhanvantari/validation";
 
 const router: ReturnType<typeof Router> = Router();
 
@@ -119,7 +119,7 @@ router.patch("/:id/status", async (req, res, next) => {
   }
 });
 
-router.delete("/:id", async (req, res, next) => {
+router.delete("/:id", validate(deleteConfirmationSchema), async (req, res, next) => {
   try {
     const id = Array.isArray(req.params["id"]) ? req.params["id"][0] : req.params["id"] ?? "";
     await prisma.$transaction(async (tx) => {

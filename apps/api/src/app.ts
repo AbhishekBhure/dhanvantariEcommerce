@@ -15,6 +15,7 @@ import productRoutes from "./routes/product.routes.js";
 import categoryRoutes from "./routes/category.routes.js";
 import cartRoutes from "./routes/cart.routes.js";
 import orderRoutes from "./routes/order.routes.js";
+import checkoutRoutes from "./routes/checkout.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import couponRoutes from "./routes/coupon.routes.js";
 import bannerRoutes from "./routes/banner.routes.js";
@@ -119,6 +120,18 @@ const authLimiter = rateLimit({
   },
 });
 
+const checkoutOtpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many verification requests. Please try again later.",
+    code: "RATE_LIMIT_EXCEEDED",
+  },
+});
+
 // ─── Health Check ─────────────────────────────────────────────
 app.get("/api/health", (_req, res) => {
   res.json({
@@ -139,6 +152,7 @@ app.use("/api/products", productRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/checkout", checkoutOtpLimiter, checkoutRoutes);
 app.use("/api/payment", paymentRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/banners", bannerRoutes);
