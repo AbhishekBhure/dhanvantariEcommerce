@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Search, ExternalLink, Edit, Trash2, Newspaper, CheckCircle2, Clock, Tag } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loadPosts, deletePost } from "@/store/adminSlice";
 
@@ -80,12 +81,13 @@ export default function BlogPostsListPage() {
       </div>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {isLoading && posts.length > 0 && <ListLoadingIndicator label="Refreshing articles..." compact />}
 
       {/* Articles Table Card */}
       <div className="bg-white border rounded-2xl shadow-sm overflow-hidden">
         {isLoading && posts.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-sm">Loading articles...</div>
-        ) : filteredPosts.length === 0 ? (
+          <ListLoadingIndicator label="Loading articles..." />
+        ) : error && posts.length === 0 ? null : filteredPosts.length === 0 ? (
           <div className="p-12 text-center">
             <Newspaper className="w-10 h-10 text-slate-300 mx-auto mb-3" />
             <h3 className="text-sm font-semibold text-slate-700">No articles found</h3>

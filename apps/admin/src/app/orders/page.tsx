@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Search } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import TypeToConfirmDeleteDialog from "@/components/TypeToConfirmDeleteDialog";
 import { deleteOrder, loadOrders, updateOrderStatus, type Order } from "@/store/adminSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -24,7 +25,7 @@ const transitions: Record<string, string[]> = {
 
 export default function OrdersPage() {
   const dispatch = useAppDispatch();
-  const orders = useAppSelector((state) => state.admin.orders.items);
+  const { items: orders, isLoading, error: loadError } = useAppSelector((state) => state.admin.orders);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
   const [deletingId, setDeletingId] = useState("");
@@ -80,7 +81,7 @@ export default function OrdersPage() {
 
   return (
     <AdminLayout title="Customer Orders" subtitle="Order Fulfillment & Logistics">
-      {error && <p className="mb-4 text-xs font-semibold text-red-600">{error}</p>}
+      {(error || loadError) && <p role="alert" className="mb-4 text-xs font-semibold text-red-600">{error || loadError}</p>}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row"><label className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search order number or customer" className="h-10 w-full border bg-white pl-9 pr-3 text-sm" /></label><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} aria-label="Filter by order status" className="h-10 border bg-white px-3 text-sm"><option value="">All statuses</option>{Object.keys(transitions).map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select><button type="button" onClick={exportOrders} disabled={!orders.length} className="inline-flex h-10 items-center justify-center gap-2 border bg-white px-3 text-sm font-medium disabled:opacity-50"><Download className="h-4 w-4"/>Export page CSV</button></div>
       <div className="overflow-x-auto border bg-white rounded-2xl shadow-xs">
         <table className="w-full min-w-[900px] text-left text-sm">
@@ -95,6 +96,16 @@ export default function OrdersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
+            {isLoading && (
+              <tr>
+                <td colSpan={6}>
+                  <ListLoadingIndicator
+                    label={orders.length ? "Refreshing orders..." : "Loading orders..."}
+                    compact={orders.length > 0}
+                  />
+                </td>
+              </tr>
+            )}
             {orders.map((order) => {
               const nextStatuses = transitions[order.status] ?? [];
               return (
@@ -145,9 +156,15 @@ export default function OrdersPage() {
                 </tr>
               );
             })}
+            {!isLoading && !loadError && !orders.length && (
+              <tr>
+                <td colSpan={6} className="py-16 text-center text-sm text-slate-400">
+                  No orders found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
-        {!orders.length && <p className="py-16 text-center text-slate-400 text-sm">No orders found.</p>}
       </div>
       <div className="mt-4 flex items-center justify-between"><span className="text-xs text-slate-500">Page {page} · {orders.length} results</span><div className="flex gap-2"><button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Previous</button><button type="button" disabled={orders.length < 20} onClick={() => setPage((current) => current + 1)} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Next</button></div></div>
       {deleteTargetOrder && (

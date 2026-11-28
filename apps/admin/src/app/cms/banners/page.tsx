@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Plus, Edit2, Trash2, Image as ImageIcon, ArrowRight, CheckCircle2, Eye, EyeOff, Save, X } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loadBanners, createBanner, updateBanner, deleteBanner, Banner } from "@/store/adminSlice";
 
@@ -126,10 +127,11 @@ export default function BannersManagerPage() {
       </div>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {isLoading && banners.length > 0 && <ListLoadingIndicator label="Refreshing banners..." compact />}
 
       {isLoading && banners.length === 0 ? (
-        <div className="p-12 text-center text-slate-400 text-sm">Loading banners...</div>
-      ) : banners.length === 0 ? (
+        <ListLoadingIndicator label="Loading banners..." />
+      ) : error && banners.length === 0 ? null : banners.length === 0 ? (
         <div className="bg-white border rounded-2xl p-12 text-center shadow-sm">
           <ImageIcon className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-slate-700">No banners created yet</h3>

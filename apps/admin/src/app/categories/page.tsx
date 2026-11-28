@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Tags } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import { createCategory as createCategoryThunk, loadCategories, toggleCategory as toggleCategoryThunk, type Category } from "@/store/adminSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
@@ -45,6 +46,7 @@ export default function CategoriesPage() {
         {error && <p className="mt-4 text-xs font-semibold text-red-600">{error}</p>}
       </section>
 
+      {loadError && <p role="alert" className="mb-4 text-xs font-semibold text-red-600">{loadError}</p>}
       <section className="overflow-x-auto border bg-white rounded-2xl shadow-xs">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b">
@@ -57,6 +59,16 @@ export default function CategoriesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
+            {isLoading && (
+              <tr>
+                <td colSpan={5}>
+                  <ListLoadingIndicator
+                    label={categories.length ? "Refreshing categories..." : "Loading categories..."}
+                    compact={categories.length > 0}
+                  />
+                </td>
+              </tr>
+            )}
             {categories.map((category) => (
               <tr key={category.id} className="hover:bg-slate-50/80 transition-colors">
                 <td className="px-6 py-4 font-semibold text-slate-900">
@@ -93,6 +105,13 @@ export default function CategoriesPage() {
                 </td>
               </tr>
             ))}
+            {!isLoading && !loadError && !categories.length && (
+              <tr>
+                <td colSpan={5} className="py-12 text-center text-sm text-slate-500">
+                  No categories found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </section>

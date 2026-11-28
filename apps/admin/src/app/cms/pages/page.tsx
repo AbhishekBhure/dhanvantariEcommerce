@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Search, ExternalLink, Edit, Trash2, FileText, CheckCircle2, Clock } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loadPages, deletePage } from "@/store/adminSlice";
 
@@ -57,12 +58,13 @@ export default function PagesListPage() {
       </div>
 
       {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+      {isLoading && pages.length > 0 && <ListLoadingIndicator label="Refreshing pages..." compact />}
 
       {/* Pages Table Card */}
       <div className="bg-white border rounded-2xl shadow-sm overflow-hidden">
         {isLoading && pages.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-sm">Loading pages...</div>
-        ) : filteredPages.length === 0 ? (
+          <ListLoadingIndicator label="Loading pages..." />
+        ) : error && pages.length === 0 ? null : filteredPages.length === 0 ? (
           <div className="p-12 text-center">
             <FileText className="w-10 h-10 text-slate-300 mx-auto mb-3" />
             <h3 className="text-sm font-semibold text-slate-700">No pages found</h3>

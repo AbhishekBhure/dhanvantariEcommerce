@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import TypeToConfirmDeleteDialog from "@/components/TypeToConfirmDeleteDialog";
 import { deleteCustomer, loadCustomers, toggleCustomer, type Customer } from "@/store/adminSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
 export default function CustomersPage() {
   const dispatch = useAppDispatch();
-  const customers = useAppSelector((state) => state.admin.customers.items);
+  const { items: customers, isLoading, error: loadError } = useAppSelector((state) => state.admin.customers);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
   const [deletingId, setDeletingId] = useState("");
@@ -58,7 +59,7 @@ export default function CustomersPage() {
 
   return (
     <AdminLayout title="Registered Customers" subtitle="User Directory & Accounts">
-      {error && <p className="mb-4 text-xs font-semibold text-red-600">{error}</p>}
+      {(error || loadError) && <p role="alert" className="mb-4 text-xs font-semibold text-red-600">{error || loadError}</p>}
       <div className="mb-4 flex gap-3"><input aria-label="Search customers" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name or email" className="h-10 w-full max-w-md border bg-white px-3 text-sm"/><span className="self-center text-xs text-slate-500">Page {page} · {customers.length} results</span></div>
       <div className="overflow-x-auto border bg-white rounded-2xl shadow-xs">
         <table className="w-full min-w-[760px] text-left text-sm">
@@ -73,6 +74,16 @@ export default function CustomersPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
+            {isLoading && (
+              <tr>
+                <td colSpan={6}>
+                  <ListLoadingIndicator
+                    label={customers.length ? "Refreshing customers..." : "Loading customers..."}
+                    compact={customers.length > 0}
+                  />
+                </td>
+              </tr>
+            )}
             {customers.map((customer) => (
               <tr key={customer.id} className="hover:bg-slate-50/80 transition-colors">
                 <td className="px-6 py-4">
@@ -109,9 +120,15 @@ export default function CustomersPage() {
                 </td>
               </tr>
             ))}
+            {!isLoading && !loadError && !customers.length && (
+              <tr>
+                <td colSpan={6} className="py-16 text-center text-sm text-slate-400">
+                  No customers registered yet.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
-        {!customers.length && <p className="py-16 text-center text-slate-400 text-sm">No customers registered yet.</p>}
       </div>
       <div className="mt-4 flex justify-end gap-2"><button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Previous</button><button type="button" disabled={customers.length < 20} onClick={() => setPage((current) => current + 1)} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Next</button></div>
       {deleteTargetCustomer && (

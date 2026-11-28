@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { Pencil } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
+import ListLoadingIndicator from "@/components/ListLoadingIndicator";
 import { createProduct as createProductThunk, deleteProduct, loadCategories, loadProducts, toggleProduct, type Product } from "@/store/adminSlice";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 
@@ -11,7 +12,7 @@ const initialForm = { name: "", shortDescription: "", mrp: "", price: "", stock:
 
 export default function ProductsPage() {
   const dispatch = useAppDispatch();
-  const products = useAppSelector((state) => state.admin.products.items);
+  const { items: products, isLoading: productsLoading, error: loadError } = useAppSelector((state) => state.admin.products);
   const categories = useAppSelector((state) => state.admin.categories.items.filter((category) => category.isPublished));
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState("");
@@ -133,6 +134,16 @@ export default function ProductsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
+            {productsLoading && (
+              <tr>
+                <td colSpan={6}>
+                  <ListLoadingIndicator
+                    label={products.length ? "Refreshing products..." : "Loading products..."}
+                    compact={products.length > 0}
+                  />
+                </td>
+              </tr>
+            )}
             {products.map((product) => (
               <tr key={product.id} className="hover:bg-slate-50/80 transition-colors">
                 <td className="px-6 py-4 font-semibold text-slate-900">
@@ -180,9 +191,16 @@ export default function ProductsPage() {
                 </td>
               </tr>
             ))}
+            {!productsLoading && !loadError && !products.length && (
+              <tr>
+                <td colSpan={6} className="py-16 text-center text-sm text-slate-400">
+                  No products found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
-        {productsError && <p role="alert" className="px-6 py-4 text-xs font-semibold text-red-600">{productsError}</p>}
+        {(productsError || loadError) && <p role="alert" className="px-6 py-4 text-xs font-semibold text-red-600">{productsError || loadError}</p>}
       </section>
       <div className="mt-4 flex justify-end gap-2"><button type="button" disabled={page === 1} onClick={() => setPage((current) => Math.max(1, current - 1))} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Previous</button><button type="button" disabled={products.length < 20} onClick={() => setPage((current) => current + 1)} className="h-9 border bg-white px-3 text-sm disabled:opacity-40">Next</button></div>
     </AdminLayout>
