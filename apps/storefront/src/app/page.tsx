@@ -5,6 +5,7 @@ import { ArrowRight, Leaf, Shield, Truck, Award, BookOpen, Calendar, Clock } fro
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/product/ProductCard";
 import type { ProductListItem, Banner, Category, BlogPost } from "@dhanvantari/shared-types";
+import { formatPrice, getImageUrl } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Pure Ayurveda, Modern Living | Dhanvantari Ayurvedic Agencies",
@@ -122,6 +123,13 @@ export default async function HomePage() {
   ]);
 
   const heroBanner = banners[0];
+  const featuredHeroProduct = featuredProducts[0];
+  const heroBannerImage = heroBanner?.imageUrl && !heroBanner.imageUrl.includes("placehold.co")
+    ? heroBanner.imageUrl
+    : null;
+  const heroImageSrc = heroBannerImage ?? (
+    featuredHeroProduct?.primaryImage ? getImageUrl(featuredHeroProduct.primaryImage) : null
+  );
 
   const whyUsBadges = homeSettings?.trustBadges && homeSettings.trustBadges.length > 0
     ? homeSettings.trustBadges.map((b: any) => ({
@@ -143,60 +151,83 @@ export default async function HomePage() {
     <div className="flex flex-col">
       {/* ─── Hero Section ─────────────────────────────────────── */}
       <section
-        className="relative min-h-[60vh] md:min-h-[75vh] flex items-center overflow-hidden"
+        className="relative isolate overflow-hidden bg-gradient-to-br from-[#f7f5eb] via-[#f2f5ee] to-[#e9f1e7]"
         aria-label="Hero"
       >
-        {heroBanner?.imageUrl ? (
-          <Image
-            src={heroBanner.imageUrl}
-            alt={heroBanner.title}
-            fill
-            className="object-cover"
-            priority
-            fetchPriority="high"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-hero-gradient" />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-r from-brand-950/90 via-brand-900/70 to-transparent" />
+        <div aria-hidden="true" className="absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full border border-brand-900/10" />
+        <div aria-hidden="true" className="absolute -right-20 top-16 h-[28rem] w-[28rem] rounded-full bg-gold-500/10 blur-3xl" />
 
-        <div className="relative section-container py-16 md:py-24">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 bg-gold-500/20 text-gold-300 border border-gold-500/30 rounded-full px-4 py-1.5 text-sm font-medium mb-6">
-              <Leaf className="w-4 h-4" aria-hidden="true" />
-              <span>Pure Ayurvedic Formulations</span>
+        <div className="section-container relative grid min-h-[560px] items-center gap-12 py-14 md:min-h-[640px] md:py-20 lg:grid-cols-[1.05fr_.95fr]">
+          <div className="relative z-10 max-w-2xl">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-brand-700/15 bg-white/75 px-4 py-2 text-sm font-semibold text-brand-800 shadow-sm">
+              <Leaf className="h-4 w-4 text-brand-700" aria-hidden="true" />
+              <span>Ayurvedic care for everyday rituals</span>
             </div>
 
-            <h1 className="section-heading text-white text-4xl md:text-5xl lg:text-6xl mb-6 leading-tight">
-              {heroBanner?.title ?? "Pure Ayurveda.\nModern Living."}
+            <h1 className="mb-6 whitespace-pre-line font-display text-5xl font-semibold leading-[1.05] tracking-tight text-brand-950 sm:text-6xl xl:text-7xl">
+              {heroBanner?.title ?? "Your daily rituals,\nrooted in Ayurveda."}
             </h1>
 
-            <p className="text-brand-200 text-lg md:text-xl mb-8 leading-relaxed max-w-xl">
+            <p className="mb-8 max-w-xl text-lg leading-relaxed text-brand-900/75 md:text-xl">
               {heroBanner?.subtitle ??
-                "Discover time-tested Ayurvedic formulations crafted for the way you live today."}
+                "Explore thoughtful Ayurvedic care for hair, skin and everyday wellness."}
             </p>
 
-            <div className="flex flex-wrap gap-4">
-              <Link href={heroBanner?.linkUrl || "/shop"}>
-                <Button
-                  size="lg"
-                  className="bg-gold-500 hover:bg-gold-600 text-white shadow-lg hover:shadow-xl font-semibold"
-                  id="hero-shop-now"
-                >
-                  {heroBanner?.linkText || "Shop Now"}
-                  <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" />
-                </Button>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href={heroBanner?.linkUrl || "/shop"}
+                id="hero-shop-now"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand-700 px-7 text-sm font-semibold text-white shadow-lg shadow-brand-950/15 transition duration-200 hover:-translate-y-0.5 hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
+              >
+                {heroBanner?.linkText || "Shop Now"}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href="/about">
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="border-white/40 text-white hover:bg-white/10"
-                  id="hero-our-story"
-                >
-                  Our Story
-                </Button>
+              <Link
+                href="/about"
+                id="hero-our-story"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-brand-950/20 bg-white/70 px-7 text-sm font-semibold text-brand-950 transition duration-200 hover:-translate-y-0.5 hover:border-brand-700 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2"
+              >
+                Our Story
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
+            </div>
+          </div>
+
+          <div className="relative mx-auto w-full max-w-[540px] lg:ml-auto">
+            <div aria-hidden="true" className="absolute -inset-3 rotate-3 rounded-[2.5rem] bg-brand-800/5" />
+            <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] border border-white/80 bg-gradient-to-br from-white via-brand-50 to-gold-50 shadow-[0_32px_80px_rgba(15,50,37,0.16)] sm:aspect-square">
+              {heroImageSrc ? (
+                <Image
+                  src={heroImageSrc}
+                  alt={heroBannerImage ? heroBanner?.title ?? "Featured Ayurvedic collection" : featuredHeroProduct?.name ?? "Ayurvedic product"}
+                  fill
+                  priority
+                  loading="eager"
+                  fetchPriority="high"
+                  sizes="(max-width: 1024px) 90vw, 45vw"
+                  className={heroBannerImage ? "object-cover" : "object-contain p-8 sm:p-12"}
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+                  <div aria-hidden="true" className="absolute h-[78%] w-[78%] rounded-full border border-brand-700/10" />
+                  <div aria-hidden="true" className="absolute h-[58%] w-[58%] rounded-full bg-brand-700/5" />
+                  <div className="relative flex h-36 w-36 items-center justify-center rounded-full bg-brand-700 text-white shadow-xl shadow-brand-950/20">
+                    <Leaf className="h-20 w-20" strokeWidth={1.2} aria-hidden="true" />
+                  </div>
+                  <span className="absolute right-8 top-10 rounded-full border border-brand-700/10 bg-white/80 px-3 py-1.5 text-xs font-semibold text-brand-800">
+                    Nature-led care
+                  </span>
+                </div>
+              )}
+              {featuredHeroProduct && !heroBannerImage && (
+                <div className="absolute inset-x-4 bottom-4 flex items-center justify-between gap-4 rounded-2xl border border-white/70 bg-white/90 p-4 shadow-lg backdrop-blur-sm">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brand-700">Featured formula</p>
+                    <p className="mt-1 truncate text-sm font-semibold text-brand-950">{featuredHeroProduct.name}</p>
+                  </div>
+                  <span className="shrink-0 text-sm font-bold text-brand-900">{formatPrice(featuredHeroProduct.price)}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
-import { sendVerificationSms } from "./phoneOtp.js";
+import {
+  sendAdminOrderReceivedSms,
+  sendOrderConfirmationSms,
+  sendVerificationSms,
+} from "./phoneOtp.js";
 
 const smsEnvironmentKeys = [
   "TEXTBEE_API_KEY",
@@ -9,6 +13,7 @@ const smsEnvironmentKeys = [
   "TWILIO_ACCOUNT_SID",
   "TWILIO_AUTH_TOKEN",
   "TWILIO_FROM_NUMBER",
+  "STOREFRONT_URL",
 ] as const;
 
 const originalEnvironment = new Map(
@@ -59,7 +64,67 @@ test("Twilio sends OTPs as the primary provider even when TextBee is configured"
   const body = new URLSearchParams(String(request?.init?.body));
   assert.equal(body.get("To"), "+919876543210");
   assert.equal(body.get("From"), "+15555550100");
-  assert.equal(body.get("Body"), "Dhanvantari code: 1234");
+  assert.equal(
+    body.get("Body"),
+    "Dhanvantari verification code: 1234. It expires in 5 minutes. Do not share this code with anyone.",
+  );
+});
+
+test("Twilio sends a professional COD confirmation with order tracking to the guest phone", async () => {
+  configureProviders();
+  process.env["STOREFRONT_URL"] = "https://shop.example.com";
+  let request: { init?: RequestInit } | undefined;
+  const fetchMock = mock.method(
+    globalThis,
+    "fetch",
+    async (_input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      request = { init };
+      return new Response(JSON.stringify({ sid: "test-message-sid" }), { status: 201 });
+    },
+  );
+
+  await sendOrderConfirmationSms("9876543210", {
+    customerName: "Asha Sharma",
+    orderNumber: "DHV-12345-ABCDEF",
+    total: 1249.5,
+  });
+
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const body = new URLSearchParams(String(request?.init?.body));
+  assert.equal(body.get("To"), "+919876543210");
+  assert.equal(
+    body.get("Body"),
+    "Dhanvantari: Hi Asha, your COD order DHV-12345-ABCDEF is confirmed. Amount due on delivery: INR 1249.50. Track: https://shop.example.com/track-order?orderNumber=DHV-12345-ABCDEF Thank you for choosing us.",
+  );
+});
+
+test("Twilio sends the admin a concise new-order notification", async () => {
+  configureProviders();
+  let request: { init?: RequestInit } | undefined;
+  const fetchMock = mock.method(
+    globalThis,
+    "fetch",
+    async (_input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      request = { init };
+      return new Response(JSON.stringify({ sid: "test-message-sid" }), { status: 201 });
+    },
+  );
+
+  await sendAdminOrderReceivedSms("9741371963", {
+    customerName: "Asha Sharma",
+    customerPhone: "9876543210",
+    orderNumber: "DHV-12345-ABCDEF",
+    itemCount: 3,
+    total: 1249.5,
+  });
+
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const body = new URLSearchParams(String(request?.init?.body));
+  assert.equal(body.get("To"), "+919741371963");
+  assert.equal(
+    body.get("Body"),
+    "Dhanvantari: NEW ORDER DHV-12345-ABCDEF received. 3 unit(s), COD INR 1249.50. Asha +919876543210. Review admin email.",
+  );
 });
 
 test("Twilio HTTP errors are surfaced to the caller", async () => {

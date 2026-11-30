@@ -10,7 +10,7 @@ import {
 } from "../middleware/errorHandler.js";
 import { AuthTokenPayload, UserRole } from "@dhanvantari/shared-types";
 import { sendPasswordChangedEmail, sendPasswordResetEmail, sendWelcomeEmail } from "../lib/email.js";
-import { issueEmailOtp } from "../lib/emailOtp.js";
+import { issuePhoneOtp } from "../lib/phoneOtp.js";
 import { mergeGuestCart } from "../lib/mergeGuestCart.js";
 import { COOKIE_OPTIONS, signToken } from "../lib/authSession.js";
 
@@ -47,7 +47,9 @@ export async function register(
       select: { id: true, email: true, name: true, phone: true, role: true, createdAt: true },
     });
     try {
-      await issueEmailOtp(user.id, normalizedEmail, name, phone, "REGISTRATION");
+      await issuePhoneOtp(user.id, phone, "REGISTRATION");
+      // Email OTP verification is disabled for registration; mobile verification is primary.
+      // await issueEmailOtp(user.id, normalizedEmail, name, phone, "REGISTRATION");
     } catch (error) {
       await prisma.user.delete({ where: { id: user.id } });
       throw error;
@@ -55,7 +57,7 @@ export async function register(
 
     res.status(201).json({
       success: true,
-      message: "Account created. Enter the 4-digit code sent to your email.",
+      message: "Account created. Enter the 4-digit code sent to your mobile number.",
       data: { user },
     });
   } catch (err) {
@@ -127,6 +129,7 @@ export async function login(
           name: user.name,
           phone: user.phone,
           role: user.role,
+          emailVerified: user.emailVerified,
           createdAt: user.createdAt,
         },
       },
@@ -201,6 +204,7 @@ export async function getMe(
         name: true,
         phone: true,
         role: true,
+        emailVerified: true,
         createdAt: true,
       },
     });

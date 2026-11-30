@@ -4,6 +4,7 @@ import prisma from "../lib/prisma.js";
 import { mergeGuestCart } from "../lib/mergeGuestCart.js";
 import { issuePhoneOtp, phoneOtpLimits } from "../lib/phoneOtp.js";
 import { isOtpMatch } from "../lib/phoneOtpCrypto.js";
+import { linkGuestOrdersToAccount } from "../lib/guestOrderLinking.js";
 import { BadRequestError } from "../middleware/errorHandler.js";
 import { AuthTokenPayload, UserRole } from "@dhanvantari/shared-types";
 import { COOKIE_OPTIONS, signToken } from "../lib/authSession.js";
@@ -41,7 +42,6 @@ export async function sendRegistrationOtp(req: Request, res: Response, next: Nex
     const { phone } = req.body as { phone: string };
     const user = await prisma.user.findUnique({ where: { phone } });
     if (!user || user.phoneVerified) throw new BadRequestError("This phone number cannot be verified.");
-    if (!user.emailVerified) throw new BadRequestError("Verify your email address first.");
     await issuePhoneOtp(user.id, phone, "REGISTRATION");
     res.json({ success: true, message: "A verification code has been sent." });
   } catch (error) {
@@ -54,7 +54,6 @@ export async function verifyRegistrationOtp(req: Request, res: Response, next: N
     const { phone, code } = req.body as { phone: string; code: string };
     const user = await prisma.user.findUnique({ where: { phone } });
     if (!user || user.phoneVerified) throw new BadRequestError("The verification code is invalid or expired.");
-    if (!user.emailVerified) throw new BadRequestError("Verify your email address first.");
     const verification = await findActiveVerification(user.id, phone, "REGISTRATION");
     if (!verification || !isOtpMatch(code, verification.codeHash)) {
       if (verification) await recordFailedAttempt(verification.id, verification.attempts);
@@ -70,6 +69,9 @@ export async function verifyRegistrationOtp(req: Request, res: Response, next: N
       const consumed = await tx.phoneVerification.updateMany({
         where: {
           id: verification.id,
+          userId: user.id,
+          phone,
+          purpose: "REGISTRATION",
           consumedAt: null,
           verifiedAt: null,
           expiresAt: { gt: new Date() },
@@ -78,11 +80,21 @@ export async function verifyRegistrationOtp(req: Request, res: Response, next: N
         data: { verifiedAt: new Date(), consumedAt: new Date() },
       });
       if (consumed.count !== 1) throw new BadRequestError("The verification code is invalid or expired.");
-      return tx.user.update({
+      const updatedUser = await tx.user.update({
         where: { id: user.id },
         data: { phoneVerified: true },
-        select: { id: true, email: true, name: true, phone: true, role: true, createdAt: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          phone: true,
+          role: true,
+          emailVerified: true,
+          createdAt: true,
+        },
       });
+      await linkGuestOrdersToAccount(tx.order, updatedUser.id, phone);
+      return updatedUser;
     });
 
     const sessionId = req.headers["x-session-id"];

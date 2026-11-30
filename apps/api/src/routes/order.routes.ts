@@ -10,6 +10,7 @@ import {
 import { createOrder, getMyOrders, getOrderById } from "../controllers/order.controller.js";
 import {
   createBuyNowOrder,
+  getTrackedGuestOrder,
   getBuyNowQuote,
   lookupGuestOrder,
 } from "../controllers/buyNow.controller.js";
@@ -19,6 +20,7 @@ const router: ReturnType<typeof Router> = Router();
 router.post("/buy-now/quote", validate(buyNowQuoteSchema), getBuyNowQuote);
 router.post("/buy-now", optionalAuth, validate(buyNowOrderSchema), createBuyNowOrder);
 router.post("/guest/lookup", validate(guestOrderLookupSchema), lookupGuestOrder);
+router.get("/guest/:orderNumber", getTrackedGuestOrder);
 
 router.use(authenticate);
 

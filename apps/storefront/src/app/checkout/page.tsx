@@ -2,11 +2,12 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, LocateFixed, MapPin } from "lucide-react";
+import { ArrowLeft, Check, LocateFixed, LoaderCircle, MapPin, Minus, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { Address } from "@dhanvantari/shared-types";
 import { api, ApiError } from "@/lib/api";
 import { formatPrice } from "@/lib/utils";
+import { rememberGuestOrderNumber } from "@/lib/guestOrderStorage";
 import { Button } from "@/components/ui/button";
 import { PhoneField } from "@/components/ui/phone-field";
 import GuestPhoneVerification from "./GuestPhoneVerification";
@@ -29,6 +30,7 @@ type BuyNowQuoteResponse = {
       variantId: string | null;
       variantName: string | null;
       quantity: number;
+      availableStock: number;
       price: number;
       mrp: number;
     };
@@ -149,6 +151,7 @@ export default function CheckoutPage() {
   const [couponLoading, setCouponLoading] = useState(false);
   const [isBuyNow, setIsBuyNow] = useState(false);
   const [buyNowItem, setBuyNowItem] = useState<BuyNowQuoteResponse["data"]["item"] | null>(null);
+  const [isUpdatingBuyNowQuantity, setIsUpdatingBuyNowQuantity] = useState(false);
   const [isGuest, setIsGuest] = useState(false);
   const [verifiedPhone, setVerifiedPhone] = useState("");
   const [verificationId, setVerificationId] = useState("");
@@ -250,6 +253,50 @@ export default function CheckoutPage() {
     setShowAddressForm(true);
     setGuestAddressReady(false);
     setError("");
+  }
+
+  async function changeBuyNowQuantity(delta: number) {
+    if (!buyNowItem || isUpdatingBuyNowQuantity) return;
+    const nextQuantity = buyNowItem.quantity + delta;
+    if (nextQuantity < 1 || nextQuantity > Math.min(10, buyNowItem.availableStock)) return;
+
+    setIsUpdatingBuyNowQuantity(true);
+    setError("");
+    try {
+      const response = await api.post<BuyNowQuoteResponse>(
+        "/orders/buy-now/quote",
+        {
+          productId: buyNowItem.productId,
+          variantId: buyNowItem.variantId,
+          quantity: nextQuantity,
+        },
+      );
+      const quote = response.data;
+      setBuyNowItem(quote.item);
+      setCart({
+        items: [quote.item],
+        subtotal: quote.subtotal,
+        discount: quote.discount,
+        shippingCharge: quote.shippingCharge,
+        total: quote.total,
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      params.set("quantity", String(nextQuantity));
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}?${params.toString()}`,
+      );
+    } catch (requestError) {
+      setError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : "Could not update the product quantity.",
+      );
+    } finally {
+      setIsUpdatingBuyNowQuantity(false);
+    }
   }
 
   useEffect(() => {
@@ -447,6 +494,7 @@ export default function CheckoutPage() {
             : { addressId: selectedAddressId }),
           ...(isGuest ? { verificationId } : {}),
         });
+        if (isGuest) rememberGuestOrderNumber(response.data.orderNumber);
         router.push(
           `/order-confirmation/${response.data.orderNumber}${isGuest ? "?guest=true" : ""}`,
         );
@@ -886,9 +934,46 @@ export default function CheckoutPage() {
             <div className="mt-4 border-y border-border py-3 text-sm">
               <p className="font-semibold">{buyNowItem.name}</p>
               {buyNowItem.variantName && <p className="mt-1 text-muted-foreground">{buyNowItem.variantName}</p>}
-              <p className="mt-1 text-muted-foreground">
-                {formatPrice(buyNowItem.price)} × {buyNowItem.quantity}
-              </p>
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">Quantity</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Decrease product quantity"
+                    disabled={isUpdatingBuyNowQuantity || buyNowItem.quantity <= 1}
+                    onClick={() => void changeBuyNowQuantity(-1)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="min-w-6 text-center font-semibold tabular-nums" aria-live="polite">
+                    {buyNowItem.quantity}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Increase product quantity"
+                    disabled={
+                      isUpdatingBuyNowQuantity ||
+                      buyNowItem.quantity >= Math.min(10, buyNowItem.availableStock)
+                    }
+                    onClick={() => void changeBuyNowQuantity(1)}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-white text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">
+                  {formatPrice(buyNowItem.price)} each
+                </span>
+                {isUpdatingBuyNowQuantity && (
+                  <span role="status" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                    <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    Updating
+                  </span>
+                )}
+              </div>
             </div>
           )}
           <div className="mt-6 space-y-3 text-sm">
@@ -921,6 +1006,7 @@ export default function CheckoutPage() {
             type="button"
             onClick={() => void placeOrder()}
             disabled={
+              isUpdatingBuyNowQuantity ||
               showAddressForm ||
               (isBuyNow
                 ? (isGuest ? !verificationId || !guestAddressReady : !selectedAddressId)

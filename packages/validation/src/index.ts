@@ -41,6 +41,10 @@ export const emailOtpVerifySchema = emailOtpRequestSchema.extend({
   code: z.string().regex(/^\d{4}$/, "Enter the 4-digit verification code"),
 });
 
+export const emailOtpCodeSchema = z.object({
+  code: z.string().regex(/^\d{4}$/, "Enter the 4-digit verification code"),
+});
+
 export const passwordResetOtpSchema = phoneOtpVerifySchema.extend({
   password: z
     .string()

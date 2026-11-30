@@ -8,6 +8,7 @@ import { CreateOrderInput } from "@dhanvantari/validation";
 import { OrderStatus } from "@dhanvantari/shared-types";
 import { sendOrderConfirmationEmail } from "../lib/email.js";
 import { createOrderRecord } from "../lib/orderCreation.js";
+import { notifyAdminsOfOrder } from "../lib/orderNotifications.js";
 
 async function calculateCouponDiscount(
   couponCode: string | null | undefined,
@@ -192,6 +193,36 @@ export async function createOrder(
     });
 
     const customer = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    notifyAdminsOfOrder({
+      orderNumber: order.orderNumber,
+      orderId: order.id,
+      orderStatus: OrderStatus.CONFIRMED,
+      paymentStatus: order.paymentStatus,
+      placedAt: order.createdAt,
+      couponCode: couponId ? couponCode?.toUpperCase() ?? null : null,
+      customerNotes: notes ?? null,
+      customerName: address.name,
+      customerPhone: address.phone,
+      customerEmail: customer?.email ?? null,
+      items: cart.items.map((item) => ({
+        productName: item.product.name,
+        quantity: item.quantity,
+        price: Number(item.variant?.price ?? item.product.price),
+        variantName: item.variant?.name,
+      })),
+      subtotal,
+      couponDiscount,
+      shippingCharge,
+      total,
+      paymentMethod: "COD",
+      addressName: address.name,
+      addressLine1: address.line1,
+      addressLine2: address.line2,
+      addressCity: address.city,
+      addressState: address.state,
+      addressPincode: address.pincode,
+      addressCountry: address.country,
+    });
     if (customer?.email) {
       await sendOrderConfirmationEmail(customer.email, {
         orderNumber: order.orderNumber,
@@ -226,45 +257,66 @@ export async function createOrder(
   }
 }
 
-// GET /api/orders
-export async function getMyOrders(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const orders = await prisma.order.findMany({
-      where: { userId: req.user!.userId },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        orderNumber: true,
-        status: true,
-        paymentStatus: true,
-        paymentMethod: true,
-        total: true,
-        createdAt: true,
-        items: {
-          select: {
-            productName: true,
-            quantity: true,
-            productImageUrl: true,
-          },
-          take: 1,
-        },
-      },
-    });
+type MyOrderRecord = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  total: number | { toString(): string };
+  createdAt: Date;
+  items: Array<{ productName: string; quantity: number; productImageUrl: string | null }>;
+};
 
-    res.json({
-      success: true,
-      data: {
-        orders: orders.map((o) => ({ ...o, total: Number(o.total) })),
+async function findOrdersForUser(userId: string): Promise<MyOrderRecord[]> {
+  return prisma.order.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      paymentStatus: true,
+      paymentMethod: true,
+      total: true,
+      createdAt: true,
+      items: {
+        select: {
+          productName: true,
+          quantity: true,
+          productImageUrl: true,
+        },
+        take: 1,
       },
-    });
-  } catch (err) {
-    next(err);
-  }
+    },
+  });
 }
+
+export function createGetMyOrdersHandler(
+  readOrders: (userId: string) => Promise<MyOrderRecord[]> = findOrdersForUser,
+) {
+  return async function getMyOrders(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    try {
+      const orders = await readOrders(req.user!.userId);
+
+      res.json({
+        success: true,
+        data: {
+          orders: orders.map((o) => ({ ...o, total: Number(o.total) })),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+// GET /api/orders
+export const getMyOrders = createGetMyOrdersHandler();
 
 // GET /api/orders/:id
 export async function getOrderById(

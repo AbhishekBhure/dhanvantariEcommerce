@@ -8,8 +8,10 @@ import { loginAdmin } from "@/store/adminSlice";
 export default function AdminLoginPage() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const [email, setEmail] = useState("admin@dhanvantari.in");
-  const [password, setPassword] = useState("Admin@1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  // const [email, setEmail] = useState("admin@dhanvantari.in");
+  // const [password, setPassword] = useState("Admin@1234");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   async function submit(event: FormEvent) { event.preventDefault(); setLoading(true); setError(""); const result = await dispatch(loginAdmin({ email, password })); if (loginAdmin.fulfilled.match(result)) router.replace("/"); else setError(result.payload as string ?? "Unable to sign in."); setLoading(false); }

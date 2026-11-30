@@ -9,6 +9,16 @@ export type PhoneOtpPurpose = "REGISTRATION" | "CHECKOUT" | "PASSWORD_RESET";
 const OTP_LIFETIME_MS = 5 * 60 * 1000;
 const RESEND_DELAY_MS = 60 * 1000;
 const MAX_ATTEMPTS = 5;
+function getStorefrontUrl(): string {
+  return (
+    process.env["STOREFRONT_URL"]
+      ?.split(",")
+      .map((url) => url.trim().replace(/\/$/, ""))
+      .find((url) => url.startsWith("https://")) ??
+    process.env["STOREFRONT_URL"]?.split(",")[0]?.trim() ??
+    "http://localhost:3000"
+  );
+}
 
 /*
 async function sendSmsViaTextBee(phone: string, code: string): Promise<void> {
@@ -52,7 +62,11 @@ async function sendSmsViaTextBee(phone: string, code: string): Promise<void> {
 }
 */
 
-async function sendSmsViaTwilio(phone: string, code: string): Promise<void> {
+async function sendSmsViaTwilio(
+  phone: string,
+  message: string,
+  purpose: "verification" | "order confirmation" | "admin order notification",
+): Promise<void> {
   const accountSid = process.env["TWILIO_ACCOUNT_SID"];
   const authToken = process.env["TWILIO_AUTH_TOKEN"];
   const fromNumber = process.env["TWILIO_FROM_NUMBER"];
@@ -63,7 +77,7 @@ async function sendSmsViaTwilio(phone: string, code: string): Promise<void> {
   const body = new URLSearchParams({
     To: `+91${phone}`,
     From: fromNumber,
-    Body: `Dhanvantari code: ${code}`,
+    Body: message,
   });
   let response: Response;
   try {
@@ -81,10 +95,10 @@ async function sendSmsViaTwilio(phone: string, code: string): Promise<void> {
     );
   } catch (error) {
     logger.warn(
-      { errorType: error instanceof Error ? error.name : "UnknownError" },
+      { purpose, errorType: error instanceof Error ? error.name : "UnknownError" },
       "Twilio SMS request failed before receiving a response",
     );
-    throw new AppError("Could not send the verification SMS. Please try again.", 502);
+    throw new AppError(`Could not send the ${purpose} SMS. Please try again.`, 502);
   }
   if (!response.ok) {
     let twilioErrorCode: number | undefined;
@@ -95,15 +109,51 @@ async function sendSmsViaTwilio(phone: string, code: string): Promise<void> {
       // Twilio's response body is diagnostic only; the HTTP status is still logged.
     }
     logger.warn(
-      { statusCode: response.status, twilioErrorCode },
-      "Twilio rejected phone verification SMS",
+      { purpose, statusCode: response.status, twilioErrorCode },
+      "Twilio rejected SMS",
     );
-    throw new AppError("Could not send the verification SMS. Please try again.", 502);
+    throw new AppError(`Could not send the ${purpose} SMS. Please try again.`, 502);
   }
 }
 
 export async function sendVerificationSms(phone: string, code: string): Promise<void> {
-  await sendSmsViaTwilio(phone, code);
+  await sendSmsViaTwilio(
+    phone,
+    `Dhanvantari verification code: ${code}. It expires in 5 minutes. Do not share this code with anyone.`,
+    "verification",
+  );
+}
+
+export async function sendOrderConfirmationSms(
+  phone: string,
+  order: { customerName: string; orderNumber: string; total: number },
+): Promise<void> {
+  const firstName =
+    order.customerName.replace(/[\r\n\t]/g, " ").trim().split(/\s+/)[0] || "there";
+  const trackUrl = `${getStorefrontUrl()}/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`;
+  const message =
+    `Dhanvantari: Hi ${firstName}, your COD order ${order.orderNumber} is confirmed. ` +
+    `Amount due on delivery: INR ${order.total.toFixed(2)}. Track: ${trackUrl} Thank you for choosing us.`;
+  await sendSmsViaTwilio(phone, message, "order confirmation");
+}
+
+export async function sendAdminOrderReceivedSms(
+  phone: string,
+  order: {
+    customerName: string;
+    customerPhone: string;
+    orderNumber: string;
+    itemCount: number;
+    total: number;
+  },
+): Promise<void> {
+  const firstName =
+    order.customerName.replace(/[\r\n\t]/g, " ").trim().split(/\s+/)[0] || "Customer";
+  const customerPhone = order.customerPhone.replace(/\D/g, "");
+  const message =
+    `Dhanvantari: NEW ORDER ${order.orderNumber} received. ${order.itemCount} unit(s), ` +
+    `COD INR ${order.total.toFixed(2)}. ${firstName} +91${customerPhone}. Review admin email.`;
+  await sendSmsViaTwilio(phone, message, "admin order notification");
 }
 
 export async function issuePhoneOtp(

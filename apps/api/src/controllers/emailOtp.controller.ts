@@ -118,6 +118,79 @@ export async function verifyRegistrationEmailOtp(
   }
 }
 
+export async function sendAuthenticatedEmailVerificationOtp(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { id: true, email: true, name: true, emailVerified: true },
+    });
+    if (!user?.email || user.emailVerified) {
+      throw new BadRequestError("This account does not need email verification.");
+    }
+
+    await issueEmailOtp(user.id, user.email, user.name, null, "REGISTRATION");
+    res.json({ success: true, message: "A verification code has been sent to your email." });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function verifyAuthenticatedEmailOtp(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { code } = req.body as { code: string };
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { id: true, email: true, name: true, emailVerified: true },
+    });
+    if (!user?.email || user.emailVerified) {
+      throw new BadRequestError("The verification code is invalid or expired.");
+    }
+
+    const email = user.email;
+    const verification = await findActiveVerification(user.id, email, "REGISTRATION");
+    if (!verification || !isOtpMatch(code, verification.codeHash)) {
+      if (verification) await recordFailedAttempt(verification.id, verification.attempts);
+      throw new BadRequestError("The verification code is invalid or expired.");
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.emailVerification.updateMany({
+        where: {
+          id: verification.id,
+          userId: user.id,
+          email,
+          purpose: "REGISTRATION",
+          consumedAt: null,
+          verifiedAt: null,
+          expiresAt: { gt: new Date() },
+          attempts: { lt: emailOtpLimits.maxAttempts },
+        },
+        data: { verifiedAt: new Date(), consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestError("The verification code is invalid or expired.");
+      }
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: { emailVerified: true },
+      });
+    });
+
+    res.json({ success: true, data: { emailVerified: true } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function sendPasswordResetEmailOtp(
   req: Request,
   res: Response,

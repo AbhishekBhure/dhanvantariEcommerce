@@ -3,12 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { Printer } from "lucide-react";
 import AdminLayout from "@/components/AdminLayout";
 import { api, ApiError } from "@/lib/api";
+import { buildShippingLabelHtml } from "@/lib/shippingLabel";
 import { useAppDispatch } from "@/store/hooks";
 import { loadOrders } from "@/store/adminSlice";
 
-type Detail = { id: string; orderNumber: string; status: string; paymentStatus: string; paymentMethod: string; subtotal: number; couponDiscount: number; shippingCharge: number; total: number; createdAt: string; notes: string | null; addressName: string; addressLine1: string; addressLine2: string | null; addressCity: string; addressState: string; addressPincode: string; addressPhone: string; user: { name: string; email: string | null; phone: string | null } | null; items: Array<{ id: string; productName: string; variantName: string | null; sku: string | null; quantity: number; price: number; total: number }>; payment: { status: string; gatewayPaymentId: string | null; gatewayOrderId: string | null; amount: number; codCollectedAt: string | null; codCollectionReference: string | null } | null; shipment: { carrier: string | null; trackingNumber: string | null; trackingUrl: string | null; awbNumber: string | null; estimatedDelivery: string | null; status: string; indiaPostBookingStatus: string; indiaPostBarcode: string | null; indiaPostBookingReference: string | null; indiaPostTariff: number | null; indiaPostLastEvent: string | null; indiaPostLastSyncAt: string | null } | null; statusHistory: Array<{ id: string; status: string; notes: string | null; createdAt: string }> };
+type Detail = { id: string; orderNumber: string; status: string; paymentStatus: string; paymentMethod: string; subtotal: number; couponDiscount: number; shippingCharge: number; total: number; createdAt: string; notes: string | null; addressName: string; addressLine1: string; addressLine2: string | null; addressCity: string; addressState: string; addressPincode: string; addressCountry: string; addressPhone: string; user: { id: string; name: string; email: string | null; phone: string | null } | null; items: Array<{ id: string; productName: string; variantName: string | null; sku: string | null; quantity: number; price: number; total: number }>; payment: { status: string; gatewayPaymentId: string | null; gatewayOrderId: string | null; amount: number; codCollectedAt: string | null; codCollectionReference: string | null } | null; shipment: { carrier: string | null; trackingNumber: string | null; trackingUrl: string | null; awbNumber: string | null; estimatedDelivery: string | null; status: string; indiaPostBookingStatus: string; indiaPostBarcode: string | null; indiaPostBookingReference: string | null; indiaPostTariff: number | null; indiaPostLastEvent: string | null; indiaPostLastSyncAt: string | null } | null; statusHistory: Array<{ id: string; status: string; notes: string | null; createdAt: string }> };
 const money = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(amount);
 
 export default function AdminOrderDetailPage() {
@@ -103,8 +105,39 @@ export default function AdminOrderDetailPage() {
     finally { setSaving(false); }
   }
 
+  function printShippingLabel(height: 75 | 150) {
+    if (!order) return;
+    setError("");
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setError("Allow pop-ups in your browser to print the shipping label.");
+      return;
+    }
+
+    printWindow.document.open();
+    printWindow.document.write(buildShippingLabelHtml({
+      orderNumber: order.orderNumber,
+      recipientName: order.addressName,
+      addressLine1: order.addressLine1,
+      addressLine2: order.addressLine2,
+      city: order.addressCity,
+      state: order.addressState,
+      pincode: order.addressPincode,
+      country: order.addressCountry,
+      phone: order.addressPhone,
+      email: order.user?.email ?? null,
+      paymentMethod: order.paymentMethod,
+      total: order.total,
+    }, height));
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.requestAnimationFrame(() => {
+      printWindow.print();
+    });
+  }
+
   if (!order) return <AdminLayout title="Order details"><p className="text-sm text-red-700">{error || "Loading order..."}</p></AdminLayout>;
-  return <AdminLayout title={`Order ${order.orderNumber}`} subtitle="Order & fulfilment" actions={<Link href="/orders" className="text-sm font-semibold text-emerald-700">Back to orders</Link>}>
+  return <AdminLayout title={`Order ${order.orderNumber}`} subtitle="Order & fulfilment" actions={<div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => printShippingLabel(75)} className="inline-flex h-9 items-center gap-2 border border-emerald-700 px-3 text-sm font-semibold text-emerald-800"><Printer className="h-4 w-4" />Print 100 × 75 mm</button><button type="button" onClick={() => printShippingLabel(150)} className="inline-flex h-9 items-center gap-2 border border-emerald-700 px-3 text-sm font-semibold text-emerald-800"><Printer className="h-4 w-4" />Print 100 × 150 mm</button><Link href="/orders" className="text-sm font-semibold text-emerald-700">Back to orders</Link></div>}>
     {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
     <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
       <div className="space-y-5">

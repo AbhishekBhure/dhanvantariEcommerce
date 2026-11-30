@@ -86,6 +86,7 @@ export enum ShipmentStatus {
 export interface UserPublic {
   id: string;
   email: Nullable<string>;
+  emailVerified?: boolean;
   name: string;
   phone: Nullable<string>;
   role: UserRole;

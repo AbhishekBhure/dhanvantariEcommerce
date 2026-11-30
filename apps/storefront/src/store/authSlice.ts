@@ -37,12 +37,8 @@ export const registerUser = createAsyncThunk("auth/registerUser", async (input: 
   catch (error) { return rejectWithValue(getMessage(error, "Unable to create account.")); }
 });
 export const resendRegistrationOtp = createAsyncThunk("auth/resendRegistrationOtp", async (phone: string, { rejectWithValue }) => {
-  try { return await api.post("/auth/email-otp/register/send", { phone }); }
+  try { return await api.post("/auth/phone-otp/register/send", { phone }); }
   catch (error) { return rejectWithValue(getMessage(error, "Could not resend the verification code.")); }
-});
-export const verifyRegistrationEmailOtp = createAsyncThunk("auth/verifyRegistrationEmailOtp", async (input: { email: string; code: string }, { rejectWithValue }) => {
-  try { return (await api.post<UserResponse>("/auth/email-otp/register/verify", input, { headers: sessionHeaders() })).data.user; }
-  catch (error) { return rejectWithValue(getMessage(error, "Could not verify your email address.")); }
 });
 export const verifyRegistrationOtp = createAsyncThunk("auth/verifyRegistrationOtp", async (input: { phone: string; code: string }, { rejectWithValue }) => {
   try { return (await api.post<UserResponse>("/auth/phone-otp/register/verify", input, { headers: sessionHeaders() })).data.user; }
@@ -73,7 +69,6 @@ const authSlice = createSlice({
     builder.addCase(loadCurrentUser.fulfilled, (state, action) => { state.user = action.payload; state.isAuthenticated = true; state.isLoading = false; });
     builder.addCase(loadCurrentUser.rejected, (state) => { state.user = null; state.isAuthenticated = false; state.isLoading = false; });
     builder.addCase(loginUser.fulfilled, (state, action) => { state.user = action.payload; state.isAuthenticated = true; state.isLoading = false; });
-    builder.addCase(verifyRegistrationEmailOtp.fulfilled, (state, action) => { state.user = action.payload; state.isAuthenticated = true; state.isLoading = false; });
     builder.addCase(verifyRegistrationOtp.fulfilled, (state, action) => { state.user = action.payload; state.isAuthenticated = true; state.isLoading = false; });
     builder.addCase(logoutUser.fulfilled, (state) => { state.user = null; state.isAuthenticated = false; state.isLoading = false; });
   },

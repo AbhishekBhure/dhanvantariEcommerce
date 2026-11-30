@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 
 const NAV_LINKS = [
   { href: "/shop", label: "Shop All" },
+  { href: "/track-order", label: "Track Order" },
   { href: "/categories/hair-care", label: "Hair Care" },
   { href: "/categories/skin-care", label: "Skin Care" },
   { href: "/categories/health-wellness", label: "Wellness" },
@@ -129,12 +130,13 @@ export default function Header() {
                   key={link.href}
                   href={link.href}
                   className={cn(
-                    "text-sm font-medium transition-colors hover:text-brand-600 relative pb-1",
-                    "after:absolute after:bottom-0 after:left-0 after:w-0 after:h-0.5 after:bg-brand-600",
-                    "after:transition-all after:duration-300 hover:after:w-full",
-                    pathname === link.href || pathname.startsWith(link.href + "/")
-                      ? "text-brand-700 after:w-full"
-                      : "text-foreground"
+                    link.href === "/track-order"
+                      ? "rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-100"
+                      : "relative pb-1 text-sm font-medium text-foreground transition-colors hover:text-brand-600 after:absolute after:bottom-0 after:left-0 after:h-0.5 after:w-0 after:bg-brand-600 after:transition-all after:duration-300 hover:after:w-full",
+                    (pathname === link.href || pathname.startsWith(link.href + "/")) &&
+                      (link.href === "/track-order"
+                        ? "border-brand-400 bg-brand-100"
+                        : "text-brand-700 after:w-full")
                   )}
                 >
                   {link.label}
@@ -238,9 +240,11 @@ export default function Header() {
                     href={link.href}
                     className={cn(
                       "block px-4 py-3 rounded-lg text-sm font-medium transition-colors",
-                      pathname === link.href
-                        ? "bg-brand-50 text-brand-700"
-                        : "text-foreground hover:bg-muted"
+                      link.href === "/track-order"
+                        ? "border border-brand-200 bg-brand-50 font-semibold text-brand-800 hover:bg-brand-100"
+                        : pathname === link.href
+                          ? "bg-brand-50 text-brand-700"
+                          : "text-foreground hover:bg-muted"
                     )}
                   >
                     {link.label}

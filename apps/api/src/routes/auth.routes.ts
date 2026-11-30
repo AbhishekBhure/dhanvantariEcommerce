@@ -11,8 +11,8 @@ import {
 import {
   resetPasswordWithEmailOtp,
   sendPasswordResetEmailOtp,
-  sendRegistrationEmailOtp,
-  verifyRegistrationEmailOtp,
+  sendAuthenticatedEmailVerificationOtp,
+  verifyAuthenticatedEmailOtp,
 } from "../controllers/emailOtp.controller.js";
 import {
   registerSchema,
@@ -23,6 +23,7 @@ import {
   passwordResetOtpSchema,
   emailOtpRequestSchema,
   emailOtpVerifySchema,
+  emailOtpCodeSchema,
   emailPasswordResetOtpSchema,
   phoneOtpRequestSchema,
   phoneOtpVerifySchema,
@@ -32,14 +33,17 @@ const router: ReturnType<typeof Router> = Router();
 
 router.post("/register", validate(registerSchema), register);
 router.post("/login", validate(loginSchema), login);
-router.post("/email-otp/register/send", validate(phoneOtpRequestSchema), sendRegistrationEmailOtp);
-router.post("/email-otp/register/verify", validate(emailOtpVerifySchema), verifyRegistrationEmailOtp);
+// Registration email OTP is disabled; signup verification is sent to the required mobile number.
+// router.post("/email-otp/register/send", validate(phoneOtpRequestSchema), sendRegistrationEmailOtp);
+// router.post("/email-otp/register/verify", validate(emailOtpVerifySchema), verifyRegistrationEmailOtp);
 router.post("/phone-otp/register/send", validate(phoneOtpRequestSchema), sendPhoneRegistrationOtp);
 router.post("/phone-otp/register/verify", validate(phoneOtpVerifySchema), verifyRegistrationOtp);
 router.post("/phone-otp/password/send", validate(phoneOtpRequestSchema), sendPasswordResetOtp);
 router.post("/phone-otp/password/reset", validate(passwordResetOtpSchema), resetPasswordWithOtp);
 router.post("/email-otp/password/send", validate(emailOtpRequestSchema), sendPasswordResetEmailOtp);
 router.post("/email-otp/password/reset", validate(emailPasswordResetOtpSchema), resetPasswordWithEmailOtp);
+router.post("/email-otp/verify/send", authenticate, sendAuthenticatedEmailVerificationOtp);
+router.post("/email-otp/verify", authenticate, validate(emailOtpCodeSchema), verifyAuthenticatedEmailOtp);
 router.post("/verify-email", validate(verifyEmailSchema), verifyEmail);
 router.post("/forgot-password", validate(forgotPasswordSchema), forgotPassword);
 router.post("/reset-password", validate(resetPasswordSchema), resetPassword);

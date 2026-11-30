@@ -6,6 +6,7 @@ import {
   buyNowOrderSchema,
   buyNowQuoteSchema,
   createOrderSchema,
+  emailOtpCodeSchema,
   emailOtpRequestSchema,
   emailOtpVerifySchema,
   guestCheckoutOtpVerifySchema,
@@ -26,6 +27,8 @@ test("registration requires a valid mobile number and email", () => {
 });
 
 test("email OTP requests require a valid email and four-digit code", () => {
+  assert.equal(emailOtpCodeSchema.safeParse({ code: "1234" }).success, true);
+  assert.equal(emailOtpCodeSchema.safeParse({ code: "123" }).success, false);
   assert.equal(emailOtpRequestSchema.safeParse({ email: "buyer@example.com" }).success, true);
   assert.equal(emailOtpRequestSchema.safeParse({ email: "not-an-email" }).success, false);
   assert.equal(emailOtpVerifySchema.safeParse({ email: "buyer@example.com", code: "1234" }).success, true);
