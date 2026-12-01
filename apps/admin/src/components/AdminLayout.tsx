@@ -21,6 +21,7 @@ import {
   TicketPercent,
   ShieldCheck,
   Star,
+  UserRound,
 } from "lucide-react";
 import { useAppDispatch } from "@/store/hooks";
 import { logoutAdmin } from "@/store/adminSlice";
@@ -41,6 +42,7 @@ const commerceNav: NavItem[] = [
   { label: "Coupons", href: "/coupons", icon: TicketPercent },
   { label: "Access & Roles", href: "/admin-users", icon: ShieldCheck },
   { label: "Reviews", href: "/reviews", icon: Star },
+  { label: "My Profile", href: "/profile", icon: UserRound },
 ];
 
 const cmsNav: NavItem[] = [

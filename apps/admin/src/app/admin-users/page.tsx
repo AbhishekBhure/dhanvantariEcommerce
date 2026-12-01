@@ -30,17 +30,18 @@ export default function AdminUsersPage() {
         {inviteMessage && <span role="status" className="self-center text-sm text-emerald-700">{inviteMessage}</span>}
       </form>
       <section className="overflow-x-auto border bg-white">
-        <table className="w-full min-w-[700px] text-left text-sm">
+        <table className="w-full min-w-[820px] text-left text-sm">
           <thead className="border-b bg-slate-50 text-xs uppercase text-slate-500">
-            <tr><th className="p-4">Admin</th><th className="p-4">Email verified</th><th className="p-4">Role</th><th className="p-4">Access</th></tr>
+            <tr><th className="p-4">Admin</th><th className="p-4">Phone</th><th className="p-4">Email verified</th><th className="p-4">Role</th><th className="p-4">Access</th></tr>
           </thead>
           <tbody className="divide-y">
             {isLoading && (
-              <tr><td colSpan={4}><ListLoadingIndicator label={items.length ? "Refreshing admin users..." : "Loading admin users..."} compact={items.length > 0} /></td></tr>
+              <tr><td colSpan={5}><ListLoadingIndicator label={items.length ? "Refreshing admin users..." : "Loading admin users..."} compact={items.length > 0} /></td></tr>
             )}
             {items.map((user) => (
               <tr key={user.id}>
                 <td className="p-4"><strong className="block">{user.name}</strong><span className="text-xs text-slate-500">{user.email}</span></td>
+                <td className="p-4">{user.phone ?? "Not provided"}</td>
                 <td className="p-4">{user.emailVerified ? "Verified" : "Not verified"}</td>
                 <td className="p-4">
                   <select value={user.role} onChange={(event) => void update(user, { role: event.target.value as AdminUser["role"] })} className="h-9 border px-2">
@@ -52,7 +53,7 @@ export default function AdminUsersPage() {
               </tr>
             ))}
             {!isLoading && !error && !items.length && (
-              <tr><td colSpan={4} className="py-12 text-center text-sm text-slate-500">No admin users found, or this account lacks super-admin access.</td></tr>
+              <tr><td colSpan={5} className="py-12 text-center text-sm text-slate-500">No admin users found, or this account lacks super-admin access.</td></tr>
             )}
           </tbody>
         </table>

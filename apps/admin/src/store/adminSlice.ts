@@ -20,7 +20,7 @@ export type BlogPost = { id: string; slug: string; title: string; excerpt: strin
 export type Banner = { id: string; title: string; subtitle: string | null; imageUrl: string; mobileImageUrl: string | null; linkUrl: string | null; linkText: string | null; isActive: boolean; sortOrder: number };
 export type SiteSettings = Record<string, any>;
 export type Coupon = { id: string; code: string; type: "PERCENTAGE" | "FIXED"; value: number; minimumOrder: number | null; maximumDiscount: number | null; description: string | null; isActive: boolean; validFrom: string; validUntil: string | null; usageLimit: number | null; perUserLimit: number | null; _count?: { redemptions: number } };
-export type AdminUser = { id: string; name: string; email: string; role: "ADMIN" | "SUPER_ADMIN"; isActive: boolean; emailVerified: boolean; createdAt?: string };
+export type AdminUser = { id: string; name: string; email: string; phone: string | null; role: "ADMIN" | "SUPER_ADMIN"; isActive: boolean; emailVerified: boolean; createdAt?: string };
 
 type ListState<T> = { items: T[]; isLoading: boolean; error: string | null };
 export type AdminState = {

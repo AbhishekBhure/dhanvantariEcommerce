@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 import {
   sendAdminOrderReceivedSms,
+  sendAdminOrderReceivedWhatsApp,
   sendOrderConfirmationSms,
   sendVerificationSms,
 } from "./phoneOtp.js";
@@ -125,6 +126,50 @@ test("Twilio sends the admin a concise new-order notification", async () => {
     body.get("Body"),
     "Dhanvantari: NEW ORDER DHV-12345-ABCDEF received. 3 unit(s), COD INR 1249.50. Asha +919876543210. Review admin email.",
   );
+});
+
+test("Twilio sends the admin's approved WhatsApp order template with all order details", async () => {
+  configureProviders();
+  let request: { url: string; init?: RequestInit } | undefined;
+  const fetchMock = mock.method(
+    globalThis,
+    "fetch",
+    async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      request = { url: String(input), init };
+      return new Response(JSON.stringify({ sid: "test-whatsapp-sid", status: "queued" }), {
+        status: 201,
+      });
+    },
+  );
+
+  await sendAdminOrderReceivedWhatsApp("9741371963", {
+    customerName: "Asha Sharma",
+    customerPhone: "9876543210",
+    orderNumber: "DHV-12345-ABCDEF",
+    items: [
+      { productName: "Triphala Tablets", quantity: 2 },
+      { productName: "Neem Oil", variantName: "100 ml", quantity: 1 },
+    ],
+    total: 1249.5,
+  });
+
+  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(
+    request?.url,
+    "https://api.twilio.com/2010-04-01/Accounts/test-account-sid/Messages.json",
+  );
+  const body = new URLSearchParams(String(request?.init?.body));
+  assert.equal(body.get("To"), "whatsapp:+919741371963");
+  assert.equal(body.get("From"), "whatsapp:+17752272488");
+  assert.equal(body.get("ContentSid"), "HX3bdd534db30778df6b17fae176f400d3");
+  assert.deepEqual(JSON.parse(body.get("ContentVariables") ?? ""), {
+    "1": "DHV-12345-ABCDEF",
+    "2": "Asha Sharma",
+    "3": "+919876543210",
+    "4": "1249.50",
+    "5": "Triphala Tablets x2, Neem Oil 100 ml x1",
+  });
+  assert.equal(body.has("Body"), false);
 });
 
 test("Twilio HTTP errors are surfaced to the caller", async () => {

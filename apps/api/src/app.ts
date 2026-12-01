@@ -95,7 +95,7 @@ app.use(cookieParser());
 
 // ─── Global rate limiting ─────────────────────────────────────
 const globalLimiter = rateLimit({
-  windowMs: Number(process.env["RATE_LIMIT_WINDOW_MS"] ?? 900000),
+  windowMs: Number(process.env["RATE_LIMIT_WINDOW_MS"] ?? 300000),
   max: Number(process.env["RATE_LIMIT_MAX"] ?? 100),
   standardHeaders: true,
   legacyHeaders: false,

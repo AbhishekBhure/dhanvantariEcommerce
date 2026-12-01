@@ -89,6 +89,7 @@ export interface UserPublic {
   emailVerified?: boolean;
   name: string;
   phone: Nullable<string>;
+  phoneVerified?: boolean;
   role: UserRole;
   createdAt: string;
 }

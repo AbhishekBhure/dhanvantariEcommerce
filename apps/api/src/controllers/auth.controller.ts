@@ -205,6 +205,7 @@ export async function getMe(
         phone: true,
         role: true,
         emailVerified: true,
+        phoneVerified: true,
         createdAt: true,
       },
     });
